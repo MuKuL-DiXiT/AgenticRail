@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#D97757"/>
+  <!-- bag -->
+  <path d="M24 22 V19 a8 8 0 0 1 16 0 V22" fill="none" stroke="#FAF9F5" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M14.5 22 H49.5 L46.8 48 a4 4 0 0 1 -4 3.6 H21.2 a4 4 0 0 1 -4 -3.6 Z" fill="#FAF9F5"/>
+  <!-- agent: prompt chevron + orbiting node -->
+  <path d="M24 31 L31 37 L24 43" fill="none" stroke="#C15F3C" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34 43 H41" stroke="#C15F3C" stroke-width="3.8" stroke-linecap="round"/>
+  <circle cx="41.5" cy="31" r="3.4" fill="#1F1E1D"/>
+</svg>

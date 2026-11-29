@@ -1,0 +1,11 @@
+{
+  "name": "botbot-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev:server": "npm --prefix Server run dev",
+    "dev:client": "npm --prefix Client run dev",
+    "build:server": "npm --prefix Server run build",
+    "build:client": "npm --prefix Client run build"
+  }
+}

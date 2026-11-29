@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: #FAF8F5;
+  color: #1F1E1D;
+  background-attachment: fixed;
+}
+
+/* Sharp edge design overrides - STRICTLY NO ROUNDED CORNERS */
+*, ::before, ::after {
+  border-radius: 0px !important;
+}
+
+/* Custom light scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF8F5;
+}
+::-webkit-scrollbar-thumb {
+  background: #E5E0D8;
+  border: 1px solid #D3CDC2;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #DA7756;
+}
+
+/* Precision Blueprint & Architecture Grid Patterns */
+.bg-grid-fine {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(31, 30, 29, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 30, 29, 0.04) 1px, transparent 1px);
+}
+
+.bg-grid-blueprint {
+  background-size: 32px 32px;
+  background-image: 
+    linear-gradient(to right, rgba(31, 30, 29, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 30, 29, 0.05) 1px, transparent 1px);
+}
+
+.bg-grid-fine-dark {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(250, 249, 245, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(250, 249, 245, 0.05) 1px, transparent 1px);
+}
+
+/* Blueprint Corner + Crosshair Ticks */
+.blueprint-card {
+  position: relative;
+}
+.blueprint-card::before {
+  content: '+';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  font-family: 'JetBrains Mono', Menlo, monospace;
+  font-size: 10px;
+  color: #DA7756;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 10;
+}
+.blueprint-card::after {
+  content: '+';
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-family: 'JetBrains Mono', Menlo, monospace;
+  font-size: 10px;
+  color: #DA7756;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 10;
+}
