@@ -37,7 +37,7 @@ export const AuthModal: React.FC = () => {
     {
       id: 'msg-init',
       sender: 'agent',
-      text: "Greetings. I am the Claude Code Identity Agent for BotBot. Please enter your email address to begin.",
+      text: "Greetings. I am the Claude Code Identity Agent for Agentic Rail. Please enter your email address to begin.",
     },
   ]);
 
@@ -60,7 +60,7 @@ export const AuthModal: React.FC = () => {
         {
           id: 'msg-init',
           sender: 'agent',
-          text: "Greetings. I am the Claude Code Identity Agent for BotBot. Please enter your email address to authenticate or create a new workspace.",
+          text: "Greetings. I am the Claude Code Identity Agent for Agentic Rail. Please enter your email address to authenticate or create a new workspace.",
         },
       ]);
     }
@@ -218,7 +218,7 @@ export const AuthModal: React.FC = () => {
 
         pushMessage({
           sender: 'agent',
-          text: `Workspace initialized for ${role} profile! Cryptographic JWT minted. Entering BotBot...`,
+          text: `Workspace initialized for ${role} profile! Cryptographic JWT minted. Entering Agentic Rail...`,
         });
 
         setTimeout(() => {

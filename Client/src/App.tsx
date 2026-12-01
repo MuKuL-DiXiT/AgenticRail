@@ -19,7 +19,7 @@ function getInitialTab(): Tab {
   if (validTabs.includes(hash as Tab)) {
     return hash as Tab;
   }
-  const saved = localStorage.getItem('botbot_active_tab');
+  const saved = localStorage.getItem('agentic_rail_active_tab');
   if (saved && validTabs.includes(saved as Tab)) {
     return saved as Tab;
   }
@@ -33,7 +33,7 @@ export const App: React.FC = () => {
 
   const setActiveTab = (tab: Tab) => {
     setActiveTabState(tab);
-    localStorage.setItem('botbot_active_tab', tab);
+    localStorage.setItem('agentic_rail_active_tab', tab);
     window.location.hash = tab;
   };
 
@@ -43,7 +43,7 @@ export const App: React.FC = () => {
       const validTabs: Tab[] = ['protocol', 'marketplace', 'copilot', 'merchant', 'library', 'profile'];
       if (validTabs.includes(hash as Tab)) {
         setActiveTabState(hash as Tab);
-        localStorage.setItem('botbot_active_tab', hash);
+        localStorage.setItem('agentic_rail_active_tab', hash);
       }
     };
 
@@ -57,7 +57,7 @@ export const App: React.FC = () => {
 
   const isProtocol = activeTab === 'protocol';
 
-  if (loading && localStorage.getItem('botbot_token')) {
+  if (loading && localStorage.getItem('agentic_rail_token')) {
     return (
       <div className={`min-h-screen ${isDark ? 'bg-[#141413] text-[#FAF9F5]' : 'bg-[#FAF8F5] text-[#1F1E1D]'} flex flex-col font-sans`}>
         <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -119,8 +119,8 @@ export const App: React.FC = () => {
         <footer className="border-t border-[#E5E0D8] dark:border-[#2D2C29] bg-[#F3EFE7] dark:bg-[#1A1918] py-8 mt-12 relative z-10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 font-sans text-xs text-[#78716C] dark:text-[#9E988F]">
             <div className="flex items-center gap-2.5">
-              <img src="/favicon.svg" alt="BotBot Logo" className="w-5 h-5" />
-              <span className="font-semibold text-sm text-[#1F1E1D] dark:text-[#FAF9F5]">BotBot</span>
+              <img src="/favicon.svg" alt="Agentic Rail Logo" className="w-5 h-5" />
+              <span className="font-semibold text-sm text-[#1F1E1D] dark:text-[#FAF9F5]">Agentic Rail</span>
               <span className="text-[#78716C] dark:text-[#9E988F]">// VIRTUAL COMMERCE RUNTIME</span>
             </div>
             <div className="font-mono text-[11px] text-[#78716C] dark:text-[#9E988F]">

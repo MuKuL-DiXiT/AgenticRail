@@ -37,7 +37,7 @@ app.use(express.json({ limit: '2mb' }));
 app.get('/health', (_req, res) => {
     res.json({
         status: 'ok',
-        service: 'BotBot Virtual Goods AI Marketplace',
+        service: 'Agentic Rail Virtual Goods AI Marketplace',
         timestamp: new Date().toISOString(),
     });
 });
@@ -55,7 +55,7 @@ app.use((err, _req, res, _next) => {
 });
 if (process.env.VERCEL !== '1') {
     app.listen(PORT, () => {
-        console.log(`[BotBot Runtime] Server running on http://localhost:${PORT}`);
+        console.log(`[Agentic Rail Runtime] Server running on http://localhost:${PORT}`);
     });
 }
 export default app;

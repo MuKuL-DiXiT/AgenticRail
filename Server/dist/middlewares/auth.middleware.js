@@ -9,7 +9,7 @@ function getJwtSecret() {
     if (IS_PRODUCTION) {
         throw new Error('FATAL: JWT_SECRET environment variable must be configured in production (at least 16 chars).');
     }
-    return 'botbot-dev-only-secret-change-before-prod';
+    return 'agentic-rail-dev-only-secret-change-before-prod';
 }
 export function generateToken(user) {
     return jwt.sign(user, getJwtSecret(), { expiresIn: '7d' });

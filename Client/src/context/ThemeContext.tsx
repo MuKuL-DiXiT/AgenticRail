@@ -20,7 +20,7 @@ function getSystemTheme(): 'light' | 'dark' {
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'system';
   try {
-    const saved = localStorage.getItem('botbot_theme');
+    const saved = localStorage.getItem('agentic_rail_theme');
     if (saved === 'light' || saved === 'dark' || saved === 'system') {
       return saved as Theme;
     }
@@ -80,7 +80,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Listen to cross-tab storage changes
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'botbot_theme') {
+      if (e.key === 'agentic_rail_theme') {
         const val = e.newValue;
         if (val === 'light' || val === 'dark' || val === 'system') {
           setThemeState(val as Theme);
@@ -98,9 +98,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setThemeState(newTheme);
     try {
       if (newTheme === 'system') {
-        localStorage.removeItem('botbot_theme');
+        localStorage.removeItem('agentic_rail_theme');
       } else {
-        localStorage.setItem('botbot_theme', newTheme);
+        localStorage.setItem('agentic_rail_theme', newTheme);
       }
     } catch (e) {
       console.warn('Unable to persist theme to localStorage:', e);

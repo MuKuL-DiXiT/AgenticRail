@@ -216,7 +216,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="flex items-center gap-3">
           <span className="w-2 h-2 bg-[#D97757] animate-pulse" />
           <span className="font-semibold text-[#FAF9F5] tracking-wider">
-            BOTBOT // THE FLOOR WHERE MACHINES TRADE
+            AGENTIC RAIL // THE FLOOR WHERE MACHINES TRADE
           </span>
           <span className="hidden sm:inline text-[#8A8780] border-l border-[#FAF9F5]/10 pl-3 text-[11px]">
             LATENCY: 12ms • AUTONOMOUS RUNTIME
@@ -437,7 +437,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 {/* Receipt Header */}
                 <div className="border-b border-dashed border-[#141413]/30 pb-3 mb-4 text-center font-mono">
-                  <div className="font-bold text-sm tracking-wider">BOTBOT PROTOCOL RECEIPT</div>
+                  <div className="font-bold text-sm tracking-wider">AGENTIC RAIL PROTOCOL RECEIPT</div>
                   <div className="text-[10px] text-[#8A8780]">TRANSACTION_ID: 0x9AF402...</div>
                 </div>
 

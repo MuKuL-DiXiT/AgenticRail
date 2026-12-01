@@ -93,7 +93,7 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
           key: razorpayKeyId,
           amount: Math.round(amount * 100),
           currency: 'INR',
-          name: 'BotBot Virtual Commerce (DEMO)',
+          name: 'Agentic Rail Virtual Commerce (DEMO)',
           description: `[FAKE/DEMO] Virtual Purchase: ${product.title}`,
           order_id: razorpayOrderId,
           handler: async (response: any) => {

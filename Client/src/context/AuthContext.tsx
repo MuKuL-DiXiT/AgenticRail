@@ -20,7 +20,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('botbot_token'));
+  const [token, setToken] = useState<string | null>(localStorage.getItem('agentic_rail_token'));
   const [loading, setLoading] = useState<boolean>(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
 
@@ -45,14 +45,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [token]);
 
   const setSession = (newUser: User, newToken: string) => {
-    localStorage.setItem('botbot_token', newToken);
+    localStorage.setItem('agentic_rail_token', newToken);
     setToken(newToken);
     setUser(newUser);
     setIsAuthModalOpen(false);
   };
 
   const logout = () => {
-    localStorage.removeItem('botbot_token');
+    localStorage.removeItem('agentic_rail_token');
     setToken(null);
     setUser(null);
   };

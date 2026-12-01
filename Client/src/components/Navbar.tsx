@@ -47,10 +47,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-16">
         {/* Brand */}
         <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab('protocol')}>
-          <img src="/favicon.svg" alt="BotBot Logo" className="w-8 h-8" />
+          <img src="/favicon.svg" alt="Agentic Rail Logo" className="w-8 h-8" />
           <div>
-            <div className="font-sans text-base sm:text-lg font-semibold text-[#1F1E1D] dark:text-[#FAF9F5] tracking-tight flex items-center gap-2">
-              BotBot<span className="text-[#DA7756]">.code</span>
+            <div className="font-sans text-base sm:text-lg font-semibold text-[#1F1E1D] dark:text-[#FAF9F5] tracking-tight flex items-center gap-1">
+              Agentic<span className="text-[#DA7756]">Rail</span>
             </div>
             <div className="text-[10px] font-mono text-[#78716C] dark:text-[#9E988F] tracking-tight uppercase">
               The Floor Where Machines Trade

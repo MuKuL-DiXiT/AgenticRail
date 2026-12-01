@@ -34,7 +34,7 @@ export async function sendOtpEmail(toEmail: string, otpCode: string): Promise<bo
     return false;
   }
 
-  const sender = smtpUser ? `"BotBot Identity" <${smtpUser}>` : '"BotBot Identity" <no-reply@botbot.dev>';
+  const sender = smtpUser ? `"Agentic Rail Identity" <${smtpUser}>` : '"Agentic Rail Identity" <no-reply@agenticrail.dev>';
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -55,7 +55,7 @@ export async function sendOtpEmail(toEmail: string, otpCode: string): Promise<bo
       <body>
         <div class="container">
           <div class="badge">[IDENTITY_VERIFICATION]</div>
-          <h1>Verify Your BotBot Workspace</h1>
+          <h1>Verify Your Agentic Rail Workspace</h1>
           <p>Please enter the following 6-digit verification code into the Identity Agent to confirm your email address and activate your cryptographic session.</p>
           
           <div class="code-box">
@@ -65,7 +65,7 @@ export async function sendOtpEmail(toEmail: string, otpCode: string): Promise<bo
           <p>This code expires in <strong>10 minutes</strong>. If you did not request this verification, you can safely ignore this email.</p>
           
           <div class="footer">
-            BotBot // Deterministic AI Commerce for Virtual Goods
+            Agentic Rail // Deterministic AI Commerce for Virtual Goods
           </div>
         </div>
       </body>
@@ -76,8 +76,8 @@ export async function sendOtpEmail(toEmail: string, otpCode: string): Promise<bo
     await transporter.sendMail({
       from: sender,
       to: toEmail,
-      subject: `[${otpCode}] Your BotBot Identity Verification Code`,
-      text: `Your BotBot verification code is: ${otpCode}. It expires in 10 minutes.`,
+      subject: `[${otpCode}] Your Agentic Rail Identity Verification Code`,
+      text: `Your Agentic Rail verification code is: ${otpCode}. It expires in 10 minutes.`,
       html: htmlContent,
     });
     console.log(`[SMTP] OTP email successfully dispatched to ${toEmail}`);

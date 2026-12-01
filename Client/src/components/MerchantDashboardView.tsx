@@ -707,7 +707,7 @@ export const MerchantDashboardView: React.FC = () => {
 
             {/* Reader Footer */}
             <div className="border-t border-[#E5E0D8] bg-[#F3EFE7] p-3 flex items-center justify-between text-[11px] font-mono text-[#78716C]">
-              <span>BotBot Reader // Standard Google Docs & Book Layout</span>
+              <span>Agentic Rail Reader // Standard Google Docs & Book Layout</span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {

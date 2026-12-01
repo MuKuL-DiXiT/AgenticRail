@@ -12,7 +12,7 @@ import {
 const API_BASE = '/api';
 
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('botbot_token');
+  const token = localStorage.getItem('agentic_rail_token');
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
