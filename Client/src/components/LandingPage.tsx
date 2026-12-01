@@ -193,7 +193,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const agentGapPercent = isAgreement || isSettlement ? 0 : Math.max(0, (1 - scrollProgress / 0.75) * 40);
 
   return (
-    <div ref={containerRef} className="relative bg-[#141413] text-[#FAF9F5] select-none overflow-x-hidden">
+    <div ref={containerRef} className="landing-protocol-root relative bg-[#141413] text-[#FAF9F5] select-none overflow-x-hidden">
       {/* 1. Custom Blueprint Crosshair Cursor */}
       <div
         className="hidden lg:block fixed pointer-events-none z-50 text-[10px] font-mono text-[#D97757]"
@@ -230,14 +230,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           >
             {soundEnabled ? <Volume2 className="w-3 h-3 text-[#D97757]" /> : <VolumeX className="w-3 h-3" />}
             <span>[SOUND: {soundEnabled ? 'ON' : 'OFF'}]</span>
-          </button>
-
-          <button
-            onClick={onOpenStudio}
-            className="hidden sm:inline-flex items-center gap-1.5 border border-[#FAF9F5]/20 hover:border-[#D97757] text-[#FAF9F5] px-3 py-1 text-xs font-mono uppercase tracking-wider transition"
-            title="Upload video courses to Cloudflare R2"
-          >
-            <span>UPLOAD VIDEOS (R2)</span>
           </button>
 
           <button

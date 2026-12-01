@@ -3,6 +3,16 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+html.dark {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+html.light {
   color-scheme: light;
 }
 
@@ -12,6 +22,11 @@ body {
   background-color: #FAF8F5;
   color: #1F1E1D;
   background-attachment: fixed;
+}
+
+html.dark body {
+  background-color: #141413;
+  color: #FAF9F5;
 }
 
 /* Sharp edge design overrides - STRICTLY NO ROUNDED CORNERS */
@@ -33,6 +48,25 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #DA7756;
+}
+
+/* Custom dark scrollbar */
+html.dark ::-webkit-scrollbar-track {
+  background: #141413;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #2D2C29;
+  border: 1px solid #383633;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #DA7756;
+}
+
+html.dark {
+  scrollbar-color: #2D2C29 #141413;
+}
+html.light {
+  scrollbar-color: #E5E0D8 #FAF8F5;
 }
 
 /* Precision Blueprint & Architecture Grid Patterns */
@@ -84,4 +118,212 @@ body {
   line-height: 1;
   pointer-events: none;
   z-index: 10;
+}
+
+/* =========================================================================
+   DARK MODE ARCHITECTURAL BLUEPRINT THEME
+   Applies to all application views apart from the Protocol Landing Page
+   ========================================================================= */
+
+html.dark .app-inner-shell {
+  background-color: #141413 !important;
+  color: #FAF9F5 !important;
+}
+
+/* Surfaces and Cards */
+html.dark .app-inner-shell .bg-white,
+html.dark .auth-modal-card .bg-white,
+html.dark [role="dialog"] .bg-white {
+  background-color: #1F1E1D !important;
+}
+
+html.dark .app-inner-shell .bg-\[\#FAF8F5\],
+html.dark .app-inner-shell .bg-\[\#FAF7F2\],
+html.dark .app-inner-shell .bg-\[\#FDFBF7\],
+html.dark .auth-modal-card .bg-\[\#FAF8F5\] {
+  background-color: #141413 !important;
+}
+
+html.dark .app-inner-shell .bg-\[\#F3EFE7\],
+html.dark .auth-modal-card .bg-\[\#F3EFE7\] {
+  background-color: #1A1918 !important;
+}
+
+html.dark .app-inner-shell .bg-\[\#F7F5F0\] {
+  background-color: #262523 !important;
+}
+
+html.dark .app-inner-shell .bg-\[\#FDF2EE\],
+html.dark .auth-modal-card .bg-\[\#FDF2EE\] {
+  background-color: rgba(217, 119, 87, 0.15) !important;
+}
+
+/* Borders */
+html.dark .app-inner-shell .border-\[\#E5E0D8\],
+html.dark .auth-modal-card .border-\[\#E5E0D8\],
+html.dark [role="dialog"] .border-\[\#E5E0D8\] {
+  border-color: #2D2C29 !important;
+}
+
+html.dark .app-inner-shell .border-\[\#D3CDC2\],
+html.dark .app-inner-shell .border-\[\#D6D0C4\] {
+  border-color: #383633 !important;
+}
+
+html.dark .app-inner-shell .border-\[\#F3C4B3\] {
+  border-color: rgba(217, 119, 87, 0.35) !important;
+}
+
+/* Typography & Inks */
+html.dark .app-inner-shell .text-\[\#1F1E1D\],
+html.dark .auth-modal-card .text-\[\#1F1E1D\],
+html.dark [role="dialog"] .text-\[\#1F1E1D\] {
+  color: #FAF9F5 !important;
+}
+
+html.dark .app-inner-shell .text-\[\#57534E\],
+html.dark .auth-modal-card .text-\[\#57534E\] {
+  color: #C5C0B8 !important;
+}
+
+html.dark .app-inner-shell .text-\[\#78716C\],
+html.dark .auth-modal-card .text-\[\#78716C\],
+html.dark [role="dialog"] .text-\[\#78716C\] {
+  color: #9E988F !important;
+}
+
+html.dark .app-inner-shell .text-\[\#A8A29E\] {
+  color: #807B73 !important;
+}
+
+/* Vibrant Terracotta Highlighting in Dark Mode */
+html.dark .app-inner-shell .text-\[\#DA7756\] {
+  color: #E28365 !important;
+}
+
+/* State Badges */
+html.dark .app-inner-shell .bg-\[\#EBF7EE\] {
+  background-color: rgba(43, 122, 61, 0.22) !important;
+}
+html.dark .app-inner-shell .text-\[\#2B7A3D\] {
+  color: #4ADE80 !important;
+}
+html.dark .app-inner-shell .border-\[\#B7E4BE\] {
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+
+html.dark .app-inner-shell .bg-\[\#FFF9E6\] {
+  background-color: rgba(166, 124, 0, 0.22) !important;
+}
+html.dark .app-inner-shell .text-\[\#A67C00\] {
+  color: #FBBF24 !important;
+}
+html.dark .app-inner-shell .border-\[\#FBE08A\] {
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+/* Interactive States and Hovers */
+html.dark .app-inner-shell .hover\:bg-\[\#FAF8F5\]:hover,
+html.dark .app-inner-shell .hover\:bg-\[\#F7F5F0\]:hover {
+  background-color: #262523 !important;
+}
+
+html.dark .app-inner-shell .hover\:bg-\[\#EAE4D8\]:hover {
+  background-color: #2A2927 !important;
+}
+
+html.dark .app-inner-shell .hover\:text-\[\#1F1E1D\]:hover {
+  color: #FAF9F5 !important;
+}
+
+/* Form Inputs, Selects and Textareas */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
+}
+
+html.dark .app-inner-shell input:not([type="checkbox"]):not([type="radio"]),
+html.dark .app-inner-shell select,
+html.dark .app-inner-shell textarea,
+html.dark .auth-modal-card input,
+html.dark [role="dialog"] input,
+html.dark [role="dialog"] textarea {
+  background-color: #1F1E1D;
+  color: #FAF9F5;
+  border-color: #2D2C29;
+}
+
+html.dark .app-inner-shell input::placeholder,
+html.dark .app-inner-shell textarea::placeholder,
+html.dark .auth-modal-card input::placeholder {
+  color: #807B73;
+}
+
+/* Dark mode button contrast adjustments */
+html.dark .app-inner-shell button.bg-\[\#1F1E1D\],
+html.dark .auth-modal-card button.bg-\[\#1F1E1D\] {
+  background-color: #262523 !important;
+  border-color: #383633 !important;
+  color: #FAF9F5 !important;
+}
+
+html.dark .app-inner-shell button.bg-\[\#1F1E1D\]:hover,
+html.dark .auth-modal-card button.bg-\[\#1F1E1D\]:hover {
+  background-color: #33312E !important;
+}
+
+/* Reader & Markdown Prose Dark Mode */
+html.dark .prose-container {
+  background-color: #1F1E1D !important;
+  color: #FAF9F5 !important;
+  border-color: #2D2C29 !important;
+}
+
+html.dark .prose-container p,
+html.dark .prose-container li,
+html.dark .prose-container ul,
+html.dark .prose-container ol {
+  color: #D6D3D1 !important;
+}
+
+html.dark .prose-container strong {
+  background-color: #292826 !important;
+  color: #FAF9F5 !important;
+}
+
+html.dark .prose-container em {
+  color: #E7E5E4 !important;
+}
+
+html.dark .prose-container h1,
+html.dark .prose-container h2,
+html.dark .prose-container h4 {
+  color: #FAF9F5 !important;
+  border-color: #383633 !important;
+}
+
+html.dark .prose-container code {
+  background-color: #262523 !important;
+  color: #FAF9F5 !important;
+}
+
+html.dark .prose-container pre {
+  background-color: #141413 !important;
+  border-color: #2D2C29 !important;
+}
+
+html.dark .prose-container table th {
+  background-color: #1A1918 !important;
+  color: #FAF9F5 !important;
+}
+
+html.dark .prose-container table td {
+  border-color: #2D2C29 !important;
+  color: #D6D3D1 !important;
+}
+
+html.dark .prose-container blockquote {
+  background-color: #262523 !important;
+  color: #FAF9F5 !important;
 }

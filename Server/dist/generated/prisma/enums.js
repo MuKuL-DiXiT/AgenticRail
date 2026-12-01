@@ -29,3 +29,9 @@ export const OrderStatus = {
     FAILED: 'FAILED',
     CANCELLED: 'CANCELLED'
 };
+export const NegotiationStatus = {
+    IN_PROGRESS: 'IN_PROGRESS',
+    AGREED: 'AGREED',
+    STALEMATE: 'STALEMATE',
+    EXPIRED: 'EXPIRED'
+};

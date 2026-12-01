@@ -1,6 +1,7 @@
 import { prisma } from '../../lib/prisma.js';
 import { calculateProductPrice } from '../discount.service.js';
 import { createValidatedOrder } from '../transaction.service.js';
+import { NegotiationEngine } from '../negotiation.service.js';
 export const buyerToolDefinitions = [
     {
         type: 'function',
@@ -21,14 +22,30 @@ export const buyerToolDefinitions = [
     {
         type: 'function',
         function: {
-            name: 'setBudgetConstraint',
-            description: 'Set or update the buyer maximum spending budget constraint.',
+            name: 'negotiatePrice',
+            description: 'Dispatch the buyer agent to negotiate the price of a virtual product directly with the creator agent using the bilateral Handshake Protocol. Attempts to secure the best discount within budget.',
             parameters: {
                 type: 'object',
                 properties: {
-                    maxBudget: { type: 'number', description: 'Maximum budget in INR' },
+                    productId: { type: 'string', description: 'ID of the product to negotiate on. If unknown, search first or pass title.' },
+                    targetDiscountPercent: { type: 'number', description: 'Target discount percentage buyer aims for (e.g. 15 for 15% off)' },
+                    maxBudget: { type: 'number', description: 'Maximum price ceiling buyer is willing to pay' },
                 },
-                required: ['maxBudget'],
+                required: ['productId'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'setBudgetConstraint',
+            description: 'Set or update the buyer maximum spending budget ceiling or daily spending limit.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    maxBudget: { type: 'number', description: 'Per-purchase ceiling in INR' },
+                    dailySpendingLimit: { type: 'number', description: 'Maximum total spending limit allowed per day in INR' },
+                },
             },
         },
     },
@@ -107,18 +124,58 @@ export async function executeBuyerTool(toolName, args, user) {
             if (!user.buyerProfileId) {
                 throw new Error('Buyer profile not found.');
             }
+            const data = {};
+            if (args.maxBudget !== undefined)
+                data.budgetMax = Number(args.maxBudget);
+            if (args.dailySpendingLimit !== undefined)
+                data.dailySpendingLimit = Number(args.dailySpendingLimit);
             const updated = await prisma.buyerProfile.update({
                 where: { id: user.buyerProfileId },
-                data: { budgetMax: args.maxBudget },
+                data,
             });
             return {
                 success: true,
-                maxBudget: Number(updated.budgetMax),
-                message: `Your budget constraint has been set to ₹${args.maxBudget}. Future purchases exceeding this will be blocked.`,
+                maxBudget: updated.budgetMax ? Number(updated.budgetMax) : null,
+                dailySpendingLimit: updated.dailySpendingLimit ? Number(updated.dailySpendingLimit) : null,
+                message: `Spending constraints updated: Max purchase ceiling is ₹${updated.budgetMax || 'unlimited'} and daily spending limit is ₹${updated.dailySpendingLimit || 'unlimited'}.`,
+            };
+        }
+        case 'negotiatePrice': {
+            let targetProductId = args.productId;
+            const product = await prisma.product.findFirst({
+                where: {
+                    OR: [
+                        { id: targetProductId },
+                        { title: { contains: targetProductId, mode: 'insensitive' } },
+                    ],
+                    isPublished: true,
+                },
+            });
+            if (!product) {
+                throw new Error(`Product not found with ID or title matching '${args.productId}'.`);
+            }
+            const negotiationResult = await NegotiationEngine.runBilateralNegotiation({
+                buyerUserId: user.id,
+                productId: product.id,
+                buyerTargetDiscount: args.targetDiscountPercent !== undefined ? Number(args.targetDiscountPercent) : undefined,
+                buyerMaxBudget: args.maxBudget !== undefined ? Number(args.maxBudget) : undefined,
+            });
+            return {
+                status: negotiationResult.status,
+                productTitle: negotiationResult.productTitle,
+                basePrice: negotiationResult.basePrice,
+                finalAgreedPrice: negotiationResult.finalAgreedPrice,
+                discountPercentage: negotiationResult.discountPercentage,
+                roundsCount: negotiationResult.roundsCount,
+                agreementToken: negotiationResult.agreementToken,
+                transcript: negotiationResult.transcript,
+                message: negotiationResult.status === 'AGREED'
+                    ? `Negotiation successful: Handshake closed at ₹${negotiationResult.finalAgreedPrice} (${negotiationResult.discountPercentage}% discount on asking price ₹${negotiationResult.basePrice}) across ${negotiationResult.roundsCount} protocol rounds. Agreement token generated.`
+                    : `Negotiation ended in stalemate: Neither party could bridge the price spread within confidential reservation constraints.`,
             };
         }
         case 'prepareCheckout': {
-            return await createValidatedOrder(user.id, args.productId);
+            return await createValidatedOrder(user.id, args.productId, args.agreementToken);
         }
         case 'viewPurchasedLibrary': {
             if (!user.buyerProfileId) {

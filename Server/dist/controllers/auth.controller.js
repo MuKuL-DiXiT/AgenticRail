@@ -242,3 +242,62 @@ export async function getCurrentUser(req, res) {
         return res.status(500).json({ error: err.message });
     }
 }
+export async function switchRole(req, res) {
+    try {
+        const userId = req.user.id;
+        const { targetRole } = req.body;
+        const newRole = targetRole === 'MERCHANT' ? 'MERCHANT' : 'BUYER';
+        let user = await prisma.user.findUnique({
+            where: { id: userId },
+            include: { merchantProfile: true, buyerProfile: true },
+        });
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        if (newRole === 'MERCHANT' && !user.merchantProfile) {
+            const storeName = user.name || user.email.split('@')[0] + "'s Studio";
+            await prisma.merchantProfile.create({
+                data: {
+                    userId: user.id,
+                    storeName,
+                    bio: 'Creator of video courses and digital publications',
+                },
+            });
+            user = await prisma.user.update({
+                where: { id: user.id },
+                data: { role: 'MERCHANT' },
+                include: { merchantProfile: true, buyerProfile: true },
+            });
+        }
+        else {
+            user = await prisma.user.update({
+                where: { id: user.id },
+                data: { role: newRole },
+                include: { merchantProfile: true, buyerProfile: true },
+            });
+        }
+        const token = generateToken({
+            id: user.id,
+            email: user.email,
+            role: user.role,
+            merchantProfileId: user.merchantProfile?.id,
+            buyerProfileId: user.buyerProfile?.id,
+        });
+        return res.json({
+            success: true,
+            message: `Switched to ${newRole} mode.`,
+            token,
+            user: {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                role: user.role,
+                merchantProfile: user.merchantProfile,
+                buyerProfile: user.buyerProfile,
+            },
+        });
+    }
+    catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+}

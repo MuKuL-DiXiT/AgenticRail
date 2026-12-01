@@ -49,7 +49,8 @@ export const ModelName = {
     OrderItem: 'OrderItem',
     UserAccess: 'UserAccess',
     Conversation: 'Conversation',
-    Message: 'Message'
+    Message: 'Message',
+    NegotiationSession: 'NegotiationSession'
 };
 /*
  * Enums
@@ -82,6 +83,9 @@ export const MerchantProfileScalarFieldEnum = {
     storeName: 'storeName',
     bio: 'bio',
     policy: 'policy',
+    maxDiscountCap: 'maxDiscountCap',
+    negotiationStrategy: 'negotiationStrategy',
+    negotiationRules: 'negotiationRules',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
 };
@@ -89,6 +93,9 @@ export const BuyerProfileScalarFieldEnum = {
     id: 'id',
     userId: 'userId',
     budgetMax: 'budgetMax',
+    dailySpendingLimit: 'dailySpendingLimit',
+    targetDiscountPercent: 'targetDiscountPercent',
+    negotiationStrategy: 'negotiationStrategy',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
 };
@@ -101,6 +108,9 @@ export const ProductScalarFieldEnum = {
     category: 'category',
     basePrice: 'basePrice',
     isPublished: 'isPublished',
+    isNegotiable: 'isNegotiable',
+    maxDiscountCap: 'maxDiscountCap',
+    minFloorPrice: 'minFloorPrice',
     content: 'content',
     metadata: 'metadata',
     createdAt: 'createdAt',
@@ -128,6 +138,7 @@ export const OrderScalarFieldEnum = {
     status: 'status',
     razorpayOrderId: 'razorpayOrderId',
     razorpayPaymentId: 'razorpayPaymentId',
+    negotiationSessionId: 'negotiationSessionId',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
 };
@@ -162,12 +173,32 @@ export const MessageScalarFieldEnum = {
     toolCalls: 'toolCalls',
     createdAt: 'createdAt'
 };
+export const NegotiationSessionScalarFieldEnum = {
+    id: 'id',
+    productId: 'productId',
+    buyerId: 'buyerId',
+    merchantId: 'merchantId',
+    status: 'status',
+    initialAskingPrice: 'initialAskingPrice',
+    buyerTargetPrice: 'buyerTargetPrice',
+    finalAgreedPrice: 'finalAgreedPrice',
+    discountPercentage: 'discountPercentage',
+    roundsCount: 'roundsCount',
+    transcript: 'transcript',
+    agreementToken: 'agreementToken',
+    expiresAt: 'expiresAt',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+};
 export const SortOrder = {
     asc: 'asc',
     desc: 'desc'
 };
 export const NullableJsonNullValueInput = {
     DbNull: DbNull,
+    JsonNull: JsonNull
+};
+export const JsonNullValueInput = {
     JsonNull: JsonNull
 };
 export const QueryMode = {

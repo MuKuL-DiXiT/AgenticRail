@@ -1,12 +1,12 @@
-import { createValidatedOrder, verifyAndFulfillOrder } from '../services/transaction.service.js';
+import { createValidatedOrder, verifyAndFulfillOrder, failAndRollbackOrder, } from '../services/transaction.service.js';
 import { prisma } from '../lib/prisma.js';
 export async function checkoutProduct(req, res) {
     try {
-        const { productId } = req.body;
+        const { productId, agreementToken } = req.body;
         if (!productId) {
             return res.status(400).json({ error: 'productId is required' });
         }
-        const orderResult = await createValidatedOrder(req.user.id, productId);
+        const orderResult = await createValidatedOrder(req.user.id, productId, agreementToken);
         return res.json(orderResult);
     }
     catch (err) {
@@ -30,11 +30,34 @@ export async function verifyPayment(req, res) {
         return res.status(400).json({ error: err.message });
     }
 }
+export async function cancelOrderPayment(req, res) {
+    try {
+        const { orderId, reason } = req.body;
+        if (!orderId) {
+            return res.status(400).json({ error: 'orderId is required' });
+        }
+        const result = await failAndRollbackOrder({
+            orderId,
+            reason: reason || 'Payment cancelled or declined by user',
+            buyerUserId: req.user.id,
+        });
+        return res.json(result);
+    }
+    catch (err) {
+        return res.status(400).json({ error: err.message });
+    }
+}
 export async function getBuyerLibrary(req, res) {
     try {
-        const buyerProfileId = req.user.buyerProfileId;
+        let buyerProfileId = req.user.buyerProfileId;
         if (!buyerProfileId) {
-            return res.status(400).json({ error: 'Buyer profile not found' });
+            const buyer = await prisma.buyerProfile.findUnique({
+                where: { userId: req.user.id },
+            });
+            buyerProfileId = buyer?.id;
+        }
+        if (!buyerProfileId) {
+            return res.json({ count: 0, library: [] });
         }
         const entitlements = await prisma.userAccess.findMany({
             where: { buyerId: buyerProfileId },

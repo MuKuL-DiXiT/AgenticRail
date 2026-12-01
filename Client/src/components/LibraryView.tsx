@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { LibraryItem } from '../types';
-import { BookOpen, ArrowLeft, Play } from 'lucide-react';
+import { BookOpen, ArrowLeft } from 'lucide-react';
 import { MarkdownDocument } from './MarkdownDocument';
-import { CoursePlayerView } from './CoursePlayerView';
 
 export const LibraryView: React.FC = () => {
   const [items, setItems] = useState<LibraryItem[]>([]);
@@ -19,16 +18,6 @@ export const LibraryView: React.FC = () => {
   }, []);
 
   if (selectedItem) {
-    // If COURSE, open Udemy-style video player & tracking runtime
-    if (selectedItem.type === 'COURSE') {
-      return (
-        <CoursePlayerView
-          productId={selectedItem.productId}
-          onBack={() => setSelectedItem(null)}
-        />
-      );
-    }
-
     return (
       <div className="space-y-6">
         <button
@@ -130,17 +119,8 @@ export const LibraryView: React.FC = () => {
                 onClick={() => setSelectedItem(item)}
                 className="w-full bg-[#FAF8F5] hover:bg-[#1F1E1D] hover:text-white text-[#1F1E1D] font-mono font-medium text-xs uppercase py-2.5 border border-[#1F1E1D] transition flex items-center justify-center gap-2"
               >
-                {item.type === 'COURSE' ? (
-                  <>
-                    <Play className="w-3.5 h-3.5 text-[#DA7756]" />
-                    <span>START VIDEO COURSE</span>
-                  </>
-                ) : (
-                  <>
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>OPEN & READ CONTENT</span>
-                  </>
-                )}
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>OPEN & READ CONTENT</span>
               </button>
             </div>
           ))}

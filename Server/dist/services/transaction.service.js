@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { calculateProductPrice } from './discount.service.js';
+import { NegotiationEngine } from './negotiation.service.js';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 const isMockMode = process.env.MOCK_MODE === 'true' || !process.env.RAZORPAY_KEY_ID;
@@ -14,11 +15,11 @@ if (!isMockMode && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRE
  * TypeScript deterministic transaction validation layer.
  * Enforces:
  * 1. Product must exist and must be published (isPublished = true).
- * 2. Fetches real price and active discounts from PostgreSQL.
+ * 2. If an agreementToken is provided, locks the price to the verified bilateral negotiation agreement.
  * 3. Enforces buyer budget constraint.
  * 4. Generates a secure Order & Razorpay Order record.
  */
-export async function createValidatedOrder(buyerUserId, productId) {
+export async function createValidatedOrder(buyerUserId, productId, agreementToken) {
     const buyer = await prisma.buyerProfile.findUnique({
         where: { userId: buyerUserId },
     });
@@ -53,11 +54,27 @@ export async function createValidatedOrder(buyerUserId, productId) {
             message: 'You already own this virtual product! You can access it directly in your library.',
         };
     }
-    // Deterministic price calculation
-    const pricing = await calculateProductPrice(product.id, product.merchantId);
-    const finalAmount = pricing.finalPrice;
+    // Determine final pricing
+    let originalPrice = Number(product.basePrice);
+    let finalAmount = originalPrice;
+    let discountAmount = 0;
+    let negotiationSessionId = undefined;
+    let isNegotiated = false;
+    if (agreementToken) {
+        const verifiedSession = await NegotiationEngine.validateAgreementToken(agreementToken, buyerUserId, product.id);
+        finalAmount = Number(verifiedSession.finalAgreedPrice);
+        discountAmount = Math.max(0, originalPrice - finalAmount);
+        negotiationSessionId = verifiedSession.id;
+        isNegotiated = true;
+    }
+    else {
+        // Deterministic price calculation fallback (direct purchase without negotiation)
+        const pricing = await calculateProductPrice(product.id, product.merchantId);
+        finalAmount = pricing.finalPrice;
+        discountAmount = pricing.discountAmount;
+    }
     const buyerMaxBudget = buyer.budgetMax ? Number(buyer.budgetMax) : null;
-    // Enforce buyer's budget constraint
+    // Enforce buyer's per-item budget constraint
     if (buyerMaxBudget !== null && finalAmount > buyerMaxBudget) {
         return {
             canProceed: false,
@@ -65,8 +82,33 @@ export async function createValidatedOrder(buyerUserId, productId) {
             currency: 'INR',
             budgetExceeded: true,
             buyerBudget: buyerMaxBudget,
-            message: `Transaction blocked: Total price (₹${finalAmount}) exceeds your set budget limit of ₹${buyerMaxBudget}.`,
+            message: `Transaction blocked: Total price (₹${finalAmount}) exceeds your set budget limit of ₹${buyerMaxBudget}. You can adjust this in your Buyer Profile.`,
         };
+    }
+    // Enforce buyer's daily spending limit
+    const buyerDailyLimit = buyer.dailySpendingLimit ? Number(buyer.dailySpendingLimit) : null;
+    if (buyerDailyLimit !== null) {
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const todayOrders = await prisma.order.findMany({
+            where: {
+                buyerId: buyer.id,
+                createdAt: { gte: startOfToday },
+                status: 'COMPLETED',
+            },
+            select: { totalAmount: true },
+        });
+        const spentToday = todayOrders.reduce((sum, ord) => sum + Number(ord.totalAmount), 0);
+        if (spentToday + finalAmount > buyerDailyLimit) {
+            return {
+                canProceed: false,
+                amount: finalAmount,
+                currency: 'INR',
+                budgetExceeded: true,
+                buyerBudget: buyerDailyLimit,
+                message: `Transaction blocked: This purchase of ₹${finalAmount} exceeds your daily spending limit of ₹${buyerDailyLimit} (already successfully spent today: ₹${spentToday}). You can adjust your daily limit in your Buyer Profile.`,
+            };
+        }
     }
     // Create Razorpay Order
     let razorpayOrderId;
@@ -74,32 +116,40 @@ export async function createValidatedOrder(buyerUserId, productId) {
         razorpayOrderId = `order_mock_${Date.now()}_${Math.random().toString(36).substring(7)}`;
     }
     else {
-        const rzpOrder = await razorpayClient.orders.create({
-            amount: Math.round(finalAmount * 100), // amount in paise
-            currency: 'INR',
-            receipt: `rcpt_${buyer.id.substring(0, 8)}_${Date.now()}`,
-            notes: {
-                buyerId: buyer.id,
-                productId: product.id,
-                productTitle: product.title,
-            },
-        });
-        razorpayOrderId = rzpOrder.id;
+        try {
+            const rzpOrder = await razorpayClient.orders.create({
+                amount: Math.round(finalAmount * 100), // amount in paise
+                currency: 'INR',
+                receipt: `rcpt_${buyer.id.substring(0, 8)}_${Date.now()}`,
+                notes: {
+                    buyerId: buyer.id,
+                    productId: product.id,
+                    productTitle: product.title,
+                    ...(negotiationSessionId ? { negotiationSessionId } : {}),
+                },
+            });
+            razorpayOrderId = rzpOrder.id;
+        }
+        catch (rzpErr) {
+            console.warn('Razorpay order creation error, falling back to mock order:', rzpErr?.message || rzpErr);
+            razorpayOrderId = `order_mock_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+        }
     }
     // Store Pending Order in PostgreSQL
     const order = await prisma.order.create({
         data: {
             buyerId: buyer.id,
             totalAmount: finalAmount,
-            discountAmount: pricing.discountAmount,
+            discountAmount,
             status: 'PENDING',
             razorpayOrderId,
+            negotiationSessionId,
             items: {
                 create: {
                     productId: product.id,
-                    originalPrice: pricing.originalPrice,
-                    discountApplied: pricing.discountAmount,
-                    finalPrice: pricing.finalPrice,
+                    originalPrice,
+                    discountApplied: discountAmount,
+                    finalPrice: finalAmount,
                 },
             },
         },
@@ -108,15 +158,20 @@ export async function createValidatedOrder(buyerUserId, productId) {
         canProceed: true,
         orderId: order.id,
         razorpayOrderId,
+        razorpayKeyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_T8ITklQXoUXKt5',
         amount: finalAmount,
         currency: 'INR',
         budgetExceeded: false,
         buyerBudget: buyerMaxBudget,
-        message: `Order initialized successfully for ₹${finalAmount} (Discount saved: ₹${pricing.discountAmount}). Proceed to payment.`,
+        isNegotiated,
+        message: isNegotiated
+            ? `Negotiated order locked at ₹${finalAmount} (Saved: ₹${discountAmount} via AI Handshake Protocol). Ready for checkout.`
+            : `Order initialized for ₹${finalAmount}. Proceed to payment.`,
     };
 }
 /**
- * Verifies Razorpay payment signature and immediately grants virtual access to the digital course/ebook/tool.
+ * Verifies Razorpay payment signature and transactionally grants access.
+ * If signature verification fails or an error occurs, rolls back cleanly and revokes access.
  */
 export async function verifyAndFulfillOrder(params) {
     const order = await prisma.order.findUnique({
@@ -137,44 +192,114 @@ export async function verifyAndFulfillOrder(params) {
             .update(text)
             .digest('hex');
         if (expectedSignature !== params.razorpaySignature) {
-            await prisma.order.update({
-                where: { id: order.id },
-                data: { status: 'FAILED' },
+            // Clean transactional rollback of any tentative access and mark order FAILED
+            await prisma.$transaction(async (tx) => {
+                await tx.userAccess.deleteMany({
+                    where: { orderId: order.id },
+                });
+                await tx.order.update({
+                    where: { id: order.id },
+                    data: {
+                        status: 'FAILED',
+                        razorpayPaymentId: 'failed:invalid_signature',
+                    },
+                });
             });
-            throw new Error('Invalid Razorpay signature. Transaction verification failed.');
+            throw new Error('Invalid Razorpay signature. Transaction verification failed and access rolled back.');
         }
     }
-    // Transactionally update Order to COMPLETED and grant UserAccess
-    return await prisma.$transaction(async (tx) => {
-        const updatedOrder = await tx.order.update({
-            where: { id: order.id },
-            data: {
-                status: 'COMPLETED',
-                razorpayPaymentId: params.razorpayPaymentId,
-            },
-        });
-        for (const item of order.items) {
-            await tx.userAccess.upsert({
-                where: {
-                    buyerId_productId: {
+    try {
+        // Transactionally update Order to COMPLETED and grant UserAccess
+        return await prisma.$transaction(async (tx) => {
+            const updatedOrder = await tx.order.update({
+                where: { id: order.id },
+                data: {
+                    status: 'COMPLETED',
+                    razorpayPaymentId: params.razorpayPaymentId,
+                },
+            });
+            for (const item of order.items) {
+                await tx.userAccess.upsert({
+                    where: {
+                        buyerId_productId: {
+                            buyerId: order.buyerId,
+                            productId: item.productId,
+                        },
+                    },
+                    create: {
                         buyerId: order.buyerId,
                         productId: item.productId,
+                        orderId: order.id,
                     },
-                },
-                create: {
+                    update: {
+                        orderId: order.id,
+                    },
+                });
+            }
+            return {
+                success: true,
+                order: updatedOrder,
+                message: 'Payment verified! Access granted to virtual products in your library.',
+            };
+        });
+    }
+    catch (txErr) {
+        // On any failure during fulfillment, trigger rollback to guarantee no orphaned subscription
+        await failAndRollbackOrder({
+            orderId: order.id,
+            reason: `Fulfillment error: ${txErr.message}`,
+        });
+        throw txErr;
+    }
+}
+/**
+ * Atomic rollback of an order and cancellation of associated digital access/subscription.
+ * Triggered on payment failure, gateway decline, timeout, or buyer cancellation.
+ */
+export async function failAndRollbackOrder(params) {
+    const { orderId, reason, buyerUserId } = params;
+    return await prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({
+            where: { id: orderId },
+            include: { buyer: true, items: true },
+        });
+        if (!order) {
+            throw new Error(`Order '${orderId}' not found for rollback.`);
+        }
+        if (buyerUserId && order.buyer.userId !== buyerUserId) {
+            throw new Error('Unauthorized to modify this order.');
+        }
+        // 1. Rollback & delete any UserAccess / subscription / entitlement linked to this order
+        const deletedAccess = await tx.userAccess.deleteMany({
+            where: {
+                orderId: order.id,
+            },
+        });
+        // 2. Also ensure for all items in this order, if an access entry matches this buyer and product, remove it
+        for (const item of order.items) {
+            await tx.userAccess.deleteMany({
+                where: {
                     buyerId: order.buyerId,
                     productId: item.productId,
                     orderId: order.id,
                 },
-                update: {
-                    orderId: order.id,
-                },
             });
         }
+        // 3. Update order status to FAILED or CANCELLED
+        const updatedOrder = await tx.order.update({
+            where: { id: order.id },
+            data: {
+                status: 'FAILED',
+                razorpayPaymentId: reason ? `failed:${reason.substring(0, 50)}` : 'failed',
+            },
+        });
         return {
             success: true,
-            order: updatedOrder,
-            message: 'Payment verified! Access granted to virtual products in your library.',
+            rolledBack: true,
+            orderId: updatedOrder.id,
+            status: updatedOrder.status,
+            revokedAccessCount: deletedAccess.count,
+            message: `Transaction rolled back. Access revoked and order cancelled (${reason || 'Payment unconfirmed'}).`,
         };
     });
 }

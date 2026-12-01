@@ -16,8 +16,26 @@ export const merchantToolDefinitions = [
                     basePrice: { type: 'number', description: 'Base price in INR' },
                     content: { type: 'string', description: 'The actual digital content (markdown chapters, course modules, or tool instructions)' },
                     isPublished: { type: 'boolean', description: 'Set true to publish on marketplace, false to keep as private draft' },
+                    isNegotiable: { type: 'boolean', description: 'Whether buyer agent can negotiate on price (default true)' },
+                    maxDiscountCap: { type: 'number', description: 'Confidential maximum discount cap % allowed for this item during agent negotiations (e.g. 15 for 15%)' },
+                    minFloorPrice: { type: 'number', description: 'Confidential minimum floor price in INR below which no offer is accepted (e.g. 4500 on 5000 item)' },
                 },
                 required: ['title', 'description', 'type', 'category', 'basePrice'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'configureNegotiationPolicy',
+            description: 'Set or update the creator confidential pricing rules, discount caps, and negotiation posture. These limits are strictly private and never leaked to buyers.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    maxDiscountCap: { type: 'number', description: 'Store-wide maximum allowable discount percentage cap (e.g. 15 for 15%)' },
+                    negotiationStrategy: { type: 'string', enum: ['FIRM', 'BALANCED', 'GENEROUS'], description: 'Negotiation posture: FIRM (slow concessions, protects margin), BALANCED (fair compromise), GENEROUS (higher concession rate to close volume)' },
+                    customRulesNote: { type: 'string', description: 'Specific rules or policy notes regarding category caps or minimum volume' },
+                },
             },
         },
     },
@@ -60,28 +78,64 @@ export async function executeMerchantTool(toolName, args, user) {
     }
     const merchantId = user.merchantProfileId;
     switch (toolName) {
+        case 'updateProduct':
         case 'createOrUpdateProduct': {
-            if (args.productId) {
+            const targetId = args.productId || args.id;
+            if (targetId) {
                 // Update existing - verify ownership
                 const existing = await prisma.product.findFirst({
-                    where: { id: args.productId, merchantId },
+                    where: { id: targetId, merchantId },
                 });
                 if (!existing) {
+                    // If not found by ID, try searching by title for this merchant
+                    const byTitle = await prisma.product.findFirst({
+                        where: { merchantId, title: { contains: args.title || '', mode: 'insensitive' } },
+                        orderBy: { updatedAt: 'desc' }
+                    });
+                    if (byTitle) {
+                        const updated = await prisma.product.update({
+                            where: { id: byTitle.id },
+                            data: {
+                                title: args.title ?? byTitle.title,
+                                description: args.description ?? byTitle.description,
+                                type: args.type ?? byTitle.type,
+                                category: args.category ?? byTitle.category,
+                                basePrice: args.basePrice !== undefined ? Number(args.basePrice) : byTitle.basePrice,
+                                content: args.content ?? byTitle.content,
+                                isPublished: args.isPublished !== undefined ? Boolean(args.isPublished) : byTitle.isPublished,
+                                isNegotiable: args.isNegotiable !== undefined ? Boolean(args.isNegotiable) : byTitle.isNegotiable,
+                                maxDiscountCap: args.maxDiscountCap !== undefined ? Number(args.maxDiscountCap) : byTitle.maxDiscountCap,
+                                minFloorPrice: args.minFloorPrice !== undefined ? Number(args.minFloorPrice) : byTitle.minFloorPrice,
+                            },
+                        });
+                        return {
+                            success: true,
+                            product: updated,
+                            message: `Updated product "${updated.title}" (Status: ${updated.isPublished ? 'Published' : 'Private Draft'}, Negotiable: ${updated.isNegotiable ? 'Yes' : 'No'}).`,
+                        };
+                    }
                     throw new Error('Product not found or not owned by you.');
                 }
                 const updated = await prisma.product.update({
-                    where: { id: args.productId },
+                    where: { id: targetId },
                     data: {
                         title: args.title ?? existing.title,
                         description: args.description ?? existing.description,
                         type: args.type ?? existing.type,
                         category: args.category ?? existing.category,
-                        basePrice: args.basePrice ?? existing.basePrice,
+                        basePrice: args.basePrice !== undefined ? Number(args.basePrice) : existing.basePrice,
                         content: args.content ?? existing.content,
-                        isPublished: args.isPublished ?? existing.isPublished,
+                        isPublished: args.isPublished !== undefined ? Boolean(args.isPublished) : existing.isPublished,
+                        isNegotiable: args.isNegotiable !== undefined ? Boolean(args.isNegotiable) : existing.isNegotiable,
+                        maxDiscountCap: args.maxDiscountCap !== undefined ? Number(args.maxDiscountCap) : existing.maxDiscountCap,
+                        minFloorPrice: args.minFloorPrice !== undefined ? Number(args.minFloorPrice) : existing.minFloorPrice,
                     },
                 });
-                return { success: true, product: updated, message: 'Product updated successfully.' };
+                return {
+                    success: true,
+                    product: updated,
+                    message: `Product updated successfully (Status: ${updated.isPublished ? 'Published' : 'Private Draft'}, Negotiable: ${updated.isNegotiable ? 'Yes' : 'No'}).`,
+                };
             }
             // Create new product draft
             const created = await prisma.product.create({
@@ -94,12 +148,15 @@ export async function executeMerchantTool(toolName, args, user) {
                     basePrice: args.basePrice,
                     content: args.content || null,
                     isPublished: args.isPublished ?? false,
+                    isNegotiable: args.isNegotiable ?? true,
+                    maxDiscountCap: args.maxDiscountCap !== undefined ? Number(args.maxDiscountCap) : null,
+                    minFloorPrice: args.minFloorPrice !== undefined ? Number(args.minFloorPrice) : null,
                 },
             });
             return {
                 success: true,
                 product: created,
-                message: `Created product "${created.title}" (Status: ${created.isPublished ? 'Published' : 'Private Draft'}).`,
+                message: `Created product "${created.title}" (Status: ${created.isPublished ? 'Published' : 'Private Draft'}, Negotiable: ${created.isNegotiable ? 'Yes' : 'No'}).`,
             };
         }
         case 'createDiscountRule': {
@@ -132,6 +189,25 @@ export async function executeMerchantTool(toolName, args, user) {
                 success: true,
                 discount,
                 message: `Applied ${args.percentage}% discount (${args.title}) on scope: ${args.scope}.`,
+            };
+        }
+        case 'configureNegotiationPolicy': {
+            const data = {};
+            if (args.maxDiscountCap !== undefined)
+                data.maxDiscountCap = Number(args.maxDiscountCap);
+            if (args.negotiationStrategy !== undefined)
+                data.negotiationStrategy = String(args.negotiationStrategy).toUpperCase();
+            if (args.customRulesNote)
+                data.policy = String(args.customRulesNote);
+            const updated = await prisma.merchantProfile.update({
+                where: { id: merchantId },
+                data,
+            });
+            return {
+                success: true,
+                maxDiscountCap: updated.maxDiscountCap ? Number(updated.maxDiscountCap) : 15,
+                negotiationStrategy: updated.negotiationStrategy,
+                message: `Confidential negotiation rules updated: Max discount cap set to ${updated.maxDiscountCap}%, Posture: ${updated.negotiationStrategy}. These parameters are strictly confidential and will never be revealed to buyer agents.`,
             };
         }
         case 'listMyProducts': {

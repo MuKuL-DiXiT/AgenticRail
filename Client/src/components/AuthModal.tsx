@@ -238,8 +238,8 @@ export const AuthModal: React.FC = () => {
   const isPasswordInput = step === 'LOGIN_PASSWORD' || step === 'SIGNUP_PASSWORD';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1E1D]/40 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-lg bg-[#FAF8F5] border border-[#1F1E1D] flex flex-col h-[580px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1E1D]/60 backdrop-blur-sm p-4">
+      <div className="auth-modal-card relative w-full max-w-lg bg-[#FAF8F5] border border-[#1F1E1D] dark:border-[#2D2C29] flex flex-col h-[580px] shadow-2xl">
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between border-b border-[#E5E0D8] bg-[#F3EFE7] px-5 py-3.5">
           <div className="flex items-center gap-2.5">

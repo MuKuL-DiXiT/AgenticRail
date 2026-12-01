@@ -96,9 +96,6 @@ model BuyerProfile {
   orders                 Order[]
   entitlements           UserAccess[]
   negotiations           NegotiationSession[]
-  watchProgress          VideoWatchProgress[]
-  quizSubmissions        QuizSubmission[]
-  certificates           CourseCertificate[]
 }
 
 model Product {
@@ -129,9 +126,6 @@ model Product {
   orderItems          OrderItem[]
   accessList          UserAccess[]
   negotiations        NegotiationSession[]
-  lessons             CourseLesson[]
-  quizzes             CourseQuiz[]
-  certificates        CourseCertificate[]
 
   @@index([merchantId])
   @@index([isPublished, category])
@@ -252,94 +246,4 @@ model NegotiationSession {
   @@index([buyerId, productId])
   @@index([merchantId])
   @@index([agreementToken])
-}
-
-model CourseLesson {
-  id          String   @id @default(uuid())
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  title       String
-  description String?  @db.Text
-  videoUrl    String   // Local upload or streamed URL
-  duration    Float    @default(0) // Duration in seconds
-  orderIndex  Int      @default(0)
-  sizeBytes   BigInt?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  quizzes     CourseQuiz[]
-  progress    VideoWatchProgress[]
-
-  @@index([productId, orderIndex])
-}
-
-model CourseQuiz {
-  id                  String        @id @default(uuid())
-  productId           String
-  product             Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  lessonId            String?       // Optional lesson to place quiz right after
-  lesson              CourseLesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  title               String
-  description         String?       @db.Text
-  passingScorePercent Int           @default(80) // Passing score requirement %
-  orderIndex          Int           @default(0)
-  // questions is JSON: Array of { id: string, question: string, options: string[], correctOptionIndex: number, explanation?: string }
-  questions           Json
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-
-  submissions         QuizSubmission[]
-
-  @@index([productId, orderIndex])
-  @@index([lessonId])
-}
-
-model VideoWatchProgress {
-  id                  String       @id @default(uuid())
-  buyerId             String
-  buyer               BuyerProfile @relation(fields: [buyerId], references: [id], onDelete: Cascade)
-  lessonId            String
-  lesson              CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  productId           String
-  lastWatchedPosition Float        @default(0) // Current position in seconds
-  maxWatchedPosition  Float        @default(0) // Max reached in seconds
-  duration            Float        @default(0) // Total duration in seconds
-  watchPercent        Float        @default(0) // 0 to 100
-  isCompleted         Boolean      @default(false) // True strictly when watchPercent >= 90
-  completedAt         DateTime?
-  updatedAt           DateTime     @updatedAt
-
-  @@unique([buyerId, lessonId])
-  @@index([buyerId, productId])
-}
-
-model QuizSubmission {
-  id           String       @id @default(uuid())
-  buyerId      String
-  buyer        BuyerProfile @relation(fields: [buyerId], references: [id], onDelete: Cascade)
-  quizId       String
-  quiz         CourseQuiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  scorePercent Float
-  passed       Boolean
-  answers      Json         // Record of questionId -> selectedOptionIndex
-  submittedAt  DateTime     @default(now())
-
-  @@index([buyerId, quizId])
-}
-
-model CourseCertificate {
-  id                String       @id @default(uuid())
-  buyerId           String
-  buyer             BuyerProfile @relation(fields: [buyerId], references: [id], onDelete: Cascade)
-  productId         String
-  product           Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
-  certificateNumber String       @unique
-  verificationHash  String       @unique
-  studentName       String
-  courseTitle       String
-  creatorName       String
-  issuedAt          DateTime     @default(now())
-
-  @@unique([buyerId, productId])
-  @@index([certificateNumber])
 }

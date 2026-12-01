@@ -68,11 +68,11 @@ export async function sendOtpEmail(toEmail, otpCode) {
             text: `Your BotBot verification code is: ${otpCode}. It expires in 10 minutes.`,
             html: htmlContent,
         });
-        console.log(`✅ [SMTP] OTP email successfully dispatched to ${toEmail}`);
+        console.log(`[SMTP] OTP email successfully dispatched to ${toEmail}`);
         return true;
     }
     catch (err) {
-        console.error(`⚠️ [SMTP Error] Failed to send email via SMTP:`, err.message);
+        console.error(`[SMTP Error] Failed to send email via SMTP:`, err.message);
         return false;
     }
 }

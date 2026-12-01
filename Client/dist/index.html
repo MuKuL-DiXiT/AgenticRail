@@ -1,7 +1,24 @@
 <!doctype html>
-<html lang="en" class="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function() {
+        try {
+          const stored = localStorage.getItem("botbot_theme");
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const isDark = stored === "dark" || (!stored && prefersDark);
+          if (isDark) {
+            document.documentElement.classList.add("dark");
+            document.documentElement.classList.remove("light");
+          } else {
+            document.documentElement.classList.add("light");
+            document.documentElement.classList.remove("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BotBot // The Floor Where Machines Trade</title>
@@ -11,8 +28,8 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Razorpay Checkout SDK for live checkout -->
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" crossorigin src="/assets/index-DX5gVH9b.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CznBKiml.css">
+    <script type="module" crossorigin src="/assets/index-DuKGf8Tx.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-juZOy5Wn.css">
   </head>
   <body class="bg-[#141413] text-[#FAF9F5] antialiased selection:bg-[#D97757] selection:text-white min-h-screen">
     <div id="root"></div>

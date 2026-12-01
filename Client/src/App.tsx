@@ -9,6 +9,7 @@ import { BuyerProfileView } from './components/BuyerProfileView';
 import { LandingPage } from './components/LandingPage';
 import { BlueprintGrid } from './components/BlueprintGrid';
 import { useAuth } from './context/AuthContext';
+import { useTheme } from './context/ThemeContext';
 
 type Tab = 'protocol' | 'marketplace' | 'copilot' | 'merchant' | 'library' | 'profile';
 
@@ -28,6 +29,7 @@ function getInitialTab(): Tab {
 export const App: React.FC = () => {
   const [activeTab, setActiveTabState] = useState<Tab>(getInitialTab);
   const { user, loading } = useAuth();
+  const { isDark } = useTheme();
 
   const setActiveTab = (tab: Tab) => {
     setActiveTabState(tab);
@@ -53,12 +55,14 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const isProtocol = activeTab === 'protocol';
+
   if (loading && localStorage.getItem('botbot_token')) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] text-[#1F1E1D] flex flex-col font-sans">
+      <div className={`min-h-screen ${isDark ? 'bg-[#141413] text-[#FAF9F5]' : 'bg-[#FAF8F5] text-[#1F1E1D]'} flex flex-col font-sans`}>
         <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="border border-[#E5E0D8] bg-white p-6 font-mono text-xs text-[#78716C] flex items-center gap-3">
+          <div className="border border-[#E5E0D8] dark:border-[#2D2C29] bg-white dark:bg-[#1F1E1D] p-6 font-mono text-xs text-[#78716C] dark:text-[#9E988F] flex items-center gap-3">
             <span className="w-2 h-2 bg-[#DA7756] animate-ping" />
             <span>INITIALIZING SECURE PROTOCOL SESSION...</span>
           </div>
@@ -68,23 +72,24 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1F1E1D] flex flex-col font-sans relative overflow-x-hidden">
+    <div
+      className={`min-h-screen ${
+        !isProtocol
+          ? 'app-inner-shell bg-[#FAF8F5] dark:bg-[#141413] text-[#1F1E1D] dark:text-[#FAF9F5]'
+          : 'landing-shell bg-[#141413] text-[#FAF9F5]'
+      } flex flex-col font-sans relative overflow-x-hidden`}
+    >
       {/* Background Architectural Blueprint Grid & 12-Col Lines (matches protocol landing page) */}
-      {activeTab !== 'protocol' && <BlueprintGrid className="fixed inset-0 z-0" />}
+      {!isProtocol && <BlueprintGrid dark={isDark} className="fixed inset-0 z-0" />}
 
       {/* Top Navbar */}
       <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {/* Main Container */}
-      {activeTab === 'protocol' ? (
+      {isProtocol ? (
         <LandingPage
           onEnterMarketplace={() => setActiveTab('marketplace')}
-          onOpenStudio={async () => {
-            setActiveTab('merchant');
-            setTimeout(() => {
-              window.dispatchEvent(new CustomEvent('botbot_open_video_uploader'));
-            }, 100);
-          }}
+          onOpenStudio={() => setActiveTab('merchant')}
         />
       ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 relative z-10">
@@ -110,15 +115,15 @@ export const App: React.FC = () => {
       )}
 
       {/* Footer (only show on inner tabs since protocol has its own payoff section) */}
-      {activeTab !== 'protocol' && (
-        <footer className="border-t border-[#E5E0D8] bg-[#F3EFE7] py-8 mt-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 font-sans text-xs text-[#78716C]">
+      {!isProtocol && (
+        <footer className="border-t border-[#E5E0D8] dark:border-[#2D2C29] bg-[#F3EFE7] dark:bg-[#1A1918] py-8 mt-12 relative z-10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 font-sans text-xs text-[#78716C] dark:text-[#9E988F]">
             <div className="flex items-center gap-2.5">
               <img src="/favicon.svg" alt="BotBot Logo" className="w-5 h-5" />
-              <span className="font-semibold text-sm text-[#1F1E1D]">BotBot</span>
-              <span className="text-[#78716C]">// VIRTUAL COMMERCE RUNTIME</span>
+              <span className="font-semibold text-sm text-[#1F1E1D] dark:text-[#FAF9F5]">BotBot</span>
+              <span className="text-[#78716C] dark:text-[#9E988F]">// VIRTUAL COMMERCE RUNTIME</span>
             </div>
-            <div className="font-mono text-[11px] text-[#78716C]">
+            <div className="font-mono text-[11px] text-[#78716C] dark:text-[#9E988F]">
               Fastify/Express • Prisma 7 • Neon DB • Razorpay • Groq
             </div>
           </div>
