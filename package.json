@@ -3,9 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "install:all": "npm --prefix Server install && npm --prefix Client install && npm --prefix Server run prisma:generate",
+    "postinstall": "npm run install:all",
+    "dev": "concurrently -n SERVER,CLIENT -c yellow,cyan \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "npm --prefix Server run dev",
     "dev:client": "npm --prefix Client run dev",
+    "build": "npm run build:server && npm run build:client",
     "build:server": "npm --prefix Server run build",
-    "build:client": "npm --prefix Client run build"
+    "build:client": "npm --prefix Client run build",
+    "start": "concurrently -n SERVER,CLIENT -c yellow,cyan \"npm --prefix Server start\" \"npm --prefix Client run preview\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
   }
 }
