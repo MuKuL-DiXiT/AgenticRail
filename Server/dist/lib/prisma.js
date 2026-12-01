@@ -4,7 +4,13 @@ import pg from 'pg';
 import dotenv from 'dotenv';
 dotenv.config();
 const connectionString = process.env.DATABASE_URL;
-const pool = new pg.Pool({ connectionString });
+if (!connectionString) {
+    console.error('[Prisma] DATABASE_URL environment variable is not set.');
+}
+const pool = new pg.Pool({
+    connectionString,
+    max: 5,
+});
 const adapter = new PrismaPg(pool);
 const globalForPrisma = globalThis;
 export const prisma = globalForPrisma.prisma ??
@@ -12,6 +18,4 @@ export const prisma = globalForPrisma.prisma ??
         adapter,
         log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
     });
-if (process.env.NODE_ENV !== 'production') {
-    globalForPrisma.prisma = prisma;
-}
+globalForPrisma.prisma = prisma;

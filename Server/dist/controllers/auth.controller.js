@@ -5,6 +5,16 @@ import { generateToken } from '../middlewares/auth.middleware.js';
 import { sendOtpEmail } from '../services/email.service.js';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+function handleServerError(res, context, err) {
+    console.error(`[Auth Error:${context}]`, err?.message || err);
+    if (!process.env.DATABASE_URL) {
+        return res.status(503).json({ error: 'Server database is not configured (missing DATABASE_URL).' });
+    }
+    if (err?.message?.includes('JWT_SECRET')) {
+        return res.status(503).json({ error: 'Server authentication is not configured (missing JWT_SECRET).' });
+    }
+    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+}
 function sanitizeUser(user) {
     if (!user)
         return null;
@@ -38,7 +48,7 @@ export async function checkEmail(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'checkEmail', err);
     }
 }
 /**
@@ -77,7 +87,7 @@ export async function sendOtp(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'sendOtp', err);
     }
 }
 /**
@@ -106,7 +116,7 @@ export async function verifyOtp(req, res) {
         return res.json({ valid: true, message: 'Code verified successfully.' });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'verifyOtp', err);
     }
 }
 /**
@@ -180,7 +190,7 @@ export async function signup(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'authAction', err);
     }
 }
 /**
@@ -218,7 +228,7 @@ export async function login(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'authAction', err);
     }
 }
 /**
@@ -239,7 +249,7 @@ export async function getCurrentUser(req, res) {
         return res.json({ user: sanitizeUser(user) });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'getCurrentUser', err);
     }
 }
 export async function switchRole(req, res) {
@@ -291,6 +301,6 @@ export async function switchRole(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+        return handleServerError(res, 'authAction', err);
     }
 }

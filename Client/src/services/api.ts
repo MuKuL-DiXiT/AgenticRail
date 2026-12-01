@@ -28,8 +28,8 @@ export const api = {
       body: JSON.stringify({ email }),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Failed to check email.');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Failed to check email (HTTP ${res.status}).`);
     }
     return res.json();
   },
@@ -41,8 +41,8 @@ export const api = {
       body: JSON.stringify({ email }),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Failed to send verification code.');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Failed to send verification code (HTTP ${res.status}).`);
     }
     return res.json();
   },
@@ -54,8 +54,8 @@ export const api = {
       body: JSON.stringify({ email, code }),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Verification code failed.');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Verification code failed (HTTP ${res.status}).`);
     }
     return res.json();
   },
@@ -75,8 +75,8 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Signup failed.');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Signup failed (HTTP ${res.status}).`);
     }
     return res.json();
   },
@@ -91,8 +91,8 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Login failed.');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Login failed (HTTP ${res.status}).`);
     }
     return res.json();
   },

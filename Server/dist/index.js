@@ -33,11 +33,14 @@ app.use(cors({
     credentials: true,
 }));
 app.use(express.json({ limit: '2mb' }));
-// Health Check
+// Health Check (exposes safe non-secret config status for deployment diagnostics)
 app.get('/health', (_req, res) => {
     res.json({
         status: 'ok',
         service: 'Agentic Rail Virtual Goods AI Marketplace',
+        runtime: process.env.VERCEL === '1' ? 'vercel-serverless' : 'node-server',
+        databaseConfigured: Boolean(process.env.DATABASE_URL),
+        jwtConfigured: Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16),
         timestamp: new Date().toISOString(),
     });
 });

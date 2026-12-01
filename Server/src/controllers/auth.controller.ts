@@ -8,6 +8,17 @@ import { sendOtpEmail } from '../services/email.service.js';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 
+function handleServerError(res: Response, context: string, err: any) {
+  console.error(`[Auth Error:${context}]`, err?.message || err);
+  if (!process.env.DATABASE_URL) {
+    return res.status(503).json({ error: 'Server database is not configured (missing DATABASE_URL).' });
+  }
+  if (err?.message?.includes('JWT_SECRET')) {
+    return res.status(503).json({ error: 'Server authentication is not configured (missing JWT_SECRET).' });
+  }
+  return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+}
+
 function sanitizeUser(user: any) {
   if (!user) return null;
   return {
@@ -42,7 +53,7 @@ export async function checkEmail(req: Request, res: Response) {
       user: existing ? { name: existing.name, role: existing.role } : null,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'checkEmail', err);
   }
 }
 
@@ -88,7 +99,7 @@ export async function sendOtp(req: Request, res: Response) {
       ...(!IS_PRODUCTION ? { devCode: code } : {}),
     });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'sendOtp', err);
   }
 }
 
@@ -120,7 +131,7 @@ export async function verifyOtp(req: Request, res: Response) {
 
     return res.json({ valid: true, message: 'Code verified successfully.' });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'verifyOtp', err);
   }
 }
 
@@ -210,7 +221,7 @@ export async function signup(req: Request, res: Response) {
       user: sanitizeUser(user),
     });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'authAction', err);
   }
 }
 
@@ -255,7 +266,7 @@ export async function login(req: Request, res: Response) {
       user: sanitizeUser(user),
     });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'authAction', err);
   }
 }
 
@@ -277,7 +288,7 @@ export async function getCurrentUser(req: AuthenticatedRequest, res: Response) {
     }
     return res.json({ user: sanitizeUser(user) });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'getCurrentUser', err);
   }
 }
 
@@ -333,6 +344,6 @@ export async function switchRole(req: AuthenticatedRequest, res: Response) {
       user: sanitizeUser(user),
     });
   } catch (err: any) {
-    return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
+    return handleServerError(res, 'authAction', err);
   }
 }
