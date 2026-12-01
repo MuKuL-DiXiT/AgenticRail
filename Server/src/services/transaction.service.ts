@@ -5,6 +5,7 @@ import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
 const isMockMode = process.env.MOCK_MODE === 'true' || !process.env.RAZORPAY_KEY_ID;
+const isTestKey = (process.env.RAZORPAY_KEY_ID || '').startsWith('rzp_test_');
 
 let razorpayClient: Razorpay | null = null;
 if (!isMockMode && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
@@ -19,6 +20,7 @@ export interface CheckoutValidationResult {
   orderId?: string;
   razorpayOrderId?: string;
   razorpayKeyId?: string;
+  isDemoMode?: boolean;
   amount: number;
   currency: string;
   budgetExceeded: boolean;
@@ -150,7 +152,7 @@ export async function createValidatedOrder(
   // Create Razorpay Order
   let razorpayOrderId: string;
   if (isMockMode || !razorpayClient) {
-    razorpayOrderId = `order_mock_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+    razorpayOrderId = `order_mock_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   } else {
     try {
       const rzpOrder = await razorpayClient.orders.create({
@@ -167,7 +169,7 @@ export async function createValidatedOrder(
       razorpayOrderId = rzpOrder.id;
     } catch (rzpErr: any) {
       console.warn('Razorpay order creation error, falling back to mock order:', rzpErr?.message || rzpErr);
-      razorpayOrderId = `order_mock_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+      razorpayOrderId = `order_mock_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     }
   }
 
@@ -191,19 +193,22 @@ export async function createValidatedOrder(
     },
   });
 
+  const isMockOrder = razorpayOrderId.startsWith('order_mock_');
+
   return {
     canProceed: true,
     orderId: order.id,
     razorpayOrderId,
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_T8ITklQXoUXKt5',
+    razorpayKeyId: isMockOrder ? undefined : process.env.RAZORPAY_KEY_ID,
+    isDemoMode: isMockMode || isMockOrder || isTestKey,
     amount: finalAmount,
     currency: 'INR',
     budgetExceeded: false,
     buyerBudget: buyerMaxBudget,
     isNegotiated,
     message: isNegotiated
-      ? `Negotiated order locked at ₹${finalAmount} (Saved: ₹${discountAmount} via AI Handshake Protocol). Ready for checkout.`
-      : `Order initialized for ₹${finalAmount}. Proceed to payment.`,
+      ? `Negotiated order locked at ₹${finalAmount} (Saved: ₹${discountAmount} via AI Handshake Protocol). Ready for demo checkout.`
+      : `Order initialized for ₹${finalAmount}. Ready for demo payment.`,
   };
 }
 
@@ -213,6 +218,7 @@ export async function createValidatedOrder(
  */
 export async function verifyAndFulfillOrder(params: {
   orderId: string;
+  buyerUserId: string;
   razorpayPaymentId: string;
   razorpaySignature?: string;
 }) {
@@ -225,46 +231,73 @@ export async function verifyAndFulfillOrder(params: {
     throw new Error('Order not found');
   }
 
+  // Prevent IDOR: only the buyer who created the order may verify/fulfill it
+  if (order.buyer.userId !== params.buyerUserId) {
+    throw new Error('Unauthorized to verify or fulfill this order.');
+  }
+
   if (order.status === 'COMPLETED') {
     return { success: true, message: 'Order already fulfilled.' };
   }
 
-  // Signature verification (unless mock mode)
-  if (!isMockMode && process.env.RAZORPAY_KEY_SECRET && params.razorpaySignature) {
+  if (order.status !== 'PENDING') {
+    throw new Error(`Order cannot be verified because its status is ${order.status}.`);
+  }
+
+  const isMockOrder = Boolean(order.razorpayOrderId?.startsWith('order_mock_'));
+
+  // Non-mock Razorpay orders MUST provide a valid HMAC-SHA256 signature
+  if (!isMockOrder) {
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keySecret || !params.razorpaySignature) {
+      await failAndRollbackOrder({
+        orderId: order.id,
+        buyerUserId: params.buyerUserId,
+        reason: 'missing_signature',
+      });
+      throw new Error('Missing Razorpay payment signature. Verification failed and order rolled back.');
+    }
+
     const text = `${order.razorpayOrderId}|${params.razorpayPaymentId}`;
     const expectedSignature = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .createHmac('sha256', keySecret)
       .update(text)
       .digest('hex');
 
-    if (expectedSignature !== params.razorpaySignature) {
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    const providedBuf = Buffer.from(params.razorpaySignature, 'utf8');
+    const signaturesMatch =
+      expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+    if (!signaturesMatch) {
       // Clean transactional rollback of any tentative access and mark order FAILED
-      await prisma.$transaction(async (tx) => {
-        await tx.userAccess.deleteMany({
-          where: { orderId: order.id },
-        });
-        await tx.order.update({
-          where: { id: order.id },
-          data: {
-            status: 'FAILED',
-            razorpayPaymentId: 'failed:invalid_signature',
-          },
-        });
+      await failAndRollbackOrder({
+        orderId: order.id,
+        buyerUserId: params.buyerUserId,
+        reason: 'invalid_signature',
       });
       throw new Error('Invalid Razorpay signature. Transaction verification failed and access rolled back.');
     }
+  } else if (!isMockMode && !order.razorpayOrderId) {
+    throw new Error('Invalid mock order state.');
   }
 
   try {
-    // Transactionally update Order to COMPLETED and grant UserAccess
+    // Transactionally update Order from PENDING -> COMPLETED and grant UserAccess
     return await prisma.$transaction(async (tx) => {
-      const updatedOrder = await tx.order.update({
-        where: { id: order.id },
+      const claim = await tx.order.updateMany({
+        where: { id: order.id, status: 'PENDING' },
         data: {
           status: 'COMPLETED',
           razorpayPaymentId: params.razorpayPaymentId,
         },
       });
+
+      if (claim.count === 0) {
+        throw new Error('Order state changed concurrently; please refresh.');
+      }
+
+      const updatedOrder = await tx.order.findUnique({ where: { id: order.id } });
 
       for (const item of order.items) {
         await tx.userAccess.upsert({
@@ -324,6 +357,10 @@ export async function failAndRollbackOrder(params: {
 
     if (buyerUserId && order.buyer.userId !== buyerUserId) {
       throw new Error('Unauthorized to modify this order.');
+    }
+
+    if (order.status === 'COMPLETED' && buyerUserId) {
+      throw new Error('Cannot cancel an already completed order.');
     }
 
     // 1. Rollback & delete any UserAccess / subscription / entitlement linked to this order

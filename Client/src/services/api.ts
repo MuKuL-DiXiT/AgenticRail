@@ -338,6 +338,7 @@ export const api = {
     orderId?: string;
     razorpayOrderId?: string;
     razorpayKeyId?: string;
+    isDemoMode?: boolean;
     amount: number;
     currency: string;
     budgetExceeded: boolean;

@@ -1,12 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Product } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Search, Zap, MessageSquareQuote } from 'lucide-react';
+import { Search, Zap, MessageSquareQuote, AlertTriangle, ShieldAlert, X } from 'lucide-react';
 import { MarkdownNotice } from './MarkdownNotice';
 import { NegotiationModal } from './NegotiationModal';
 
 declare const Razorpay: any;
+
+interface PendingDemoCheckout {
+  product: Product;
+  orderId: string;
+  razorpayOrderId?: string;
+  razorpayKeyId?: string;
+  amount: number;
+  isNegotiated?: boolean;
+  isRealRazorpayOrder: boolean;
+}
 
 export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({ onNavigateToLibrary }) => {
   const { user, openAuthModal } = useAuth();
@@ -17,6 +27,9 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [negotiatingProduct, setNegotiatingProduct] = useState<Product | null>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<PendingDemoCheckout | null>(null);
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const paymentDialogRef = useRef<HTMLDialogElement>(null);
 
   const fetchProducts = async () => {
     try {
@@ -37,9 +50,115 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
     fetchProducts();
   }, [selectedType]);
 
+  useEffect(() => {
+    const dialog = paymentDialogRef.current;
+    if (!dialog) return;
+    if (pendingCheckout && !dialog.open) {
+      dialog.showModal();
+    } else if (!pendingCheckout && dialog.open) {
+      dialog.close();
+    }
+  }, [pendingCheckout]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     fetchProducts();
+  };
+
+  const handleCancelPendingCheckout = async () => {
+    const current = pendingCheckout;
+    setPendingCheckout(null);
+    if (current?.orderId) {
+      try {
+        await api.cancelPayment({
+          orderId: current.orderId,
+          reason: 'Cancelled at demo payment warning',
+        });
+      } catch (e) {
+        console.warn('Cancel rollback error:', e);
+      }
+    }
+  };
+
+  const executeConfirmedDemoPayment = async () => {
+    if (!pendingCheckout || !user) return;
+    const { product, orderId, razorpayOrderId, razorpayKeyId, amount, isRealRazorpayOrder } = pendingCheckout;
+
+    setConfirmingPayment(true);
+    setPendingCheckout(null);
+
+    try {
+      if (isRealRazorpayOrder && razorpayKeyId) {
+        const options = {
+          key: razorpayKeyId,
+          amount: Math.round(amount * 100),
+          currency: 'INR',
+          name: 'BotBot Virtual Commerce (DEMO)',
+          description: `[FAKE/DEMO] Virtual Purchase: ${product.title}`,
+          order_id: razorpayOrderId,
+          handler: async (response: any) => {
+            try {
+              const res = await api.verifyPayment({
+                orderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+              setNotification({ type: 'success', message: res.message });
+              fetchProducts();
+              setTimeout(() => onNavigateToLibrary(), 1500);
+            } catch (verifyErr: any) {
+              setNotification({ type: 'error', message: verifyErr.message || 'Verification failed' });
+            }
+          },
+          prefill: {
+            name: user.name || '',
+            email: user.email,
+          },
+          theme: { color: '#DA7756' },
+          modal: {
+            ondismiss: async () => {
+              try {
+                await api.cancelPayment({
+                  orderId,
+                  reason: 'Payment modal dismissed by buyer',
+                });
+              } catch (e) {
+                console.warn('Dismiss rollback error:', e);
+              }
+            },
+          },
+        };
+
+        const rzp = new Razorpay(options);
+        rzp.on('payment.failed', async (response: any) => {
+          try {
+            await api.cancelPayment({
+              orderId,
+              reason: response.error?.description || 'Payment failed or declined',
+            });
+          } catch (e) {
+            console.warn('Payment failed rollback error:', e);
+          }
+          setNotification({
+            type: 'error',
+            message: `Payment failed: ${response.error?.description || 'Declined'}. Transaction rolled back and access cancelled.`,
+          });
+        });
+        rzp.open();
+      } else {
+        const res = await api.verifyPayment({
+          orderId,
+          razorpayPaymentId: 'mock_pay_' + Date.now(),
+        });
+        setNotification({ type: 'success', message: res.message });
+        fetchProducts();
+        setTimeout(() => onNavigateToLibrary(), 1500);
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err.message || 'Demo payment failed' });
+    } finally {
+      setConfirmingPayment(false);
+    }
   };
 
   const handleBuyNow = async (product: Product, agreementToken?: string) => {
@@ -62,7 +181,7 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
 
       const validation = await api.checkout(product.id, agreementToken);
 
-      if (!validation.canProceed) {
+      if (!validation.canProceed || !validation.orderId) {
         setNotification({
           type: 'error',
           message: validation.message,
@@ -72,71 +191,20 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
 
       const isRealRazorpayOrder =
         typeof Razorpay !== 'undefined' &&
+        Boolean(validation.razorpayKeyId) &&
         Boolean(validation.razorpayOrderId?.startsWith('order_')) &&
         !validation.razorpayOrderId?.startsWith('order_mock_');
 
-      if (isRealRazorpayOrder) {
-        const options = {
-          key: validation.razorpayKeyId || 'rzp_test_T8ITklQXoUXKt5',
-          amount: Math.round(validation.amount * 100),
-          currency: 'INR',
-          name: 'BotBot Virtual Commerce',
-          description: `Virtual Purchase: ${product.title}`,
-          order_id: validation.razorpayOrderId,
-          handler: async (response: any) => {
-            const res = await api.verifyPayment({
-              orderId: validation.orderId!,
-              razorpayPaymentId: response.razorpay_payment_id || 'mock_pay_' + Date.now(),
-              razorpaySignature: response.razorpay_signature,
-            });
-            setNotification({ type: 'success', message: res.message });
-            fetchProducts();
-            setTimeout(() => onNavigateToLibrary(), 1500);
-          },
-          prefill: {
-            name: user.name || '',
-            email: user.email,
-          },
-          theme: { color: '#DA7756' },
-          modal: {
-            ondismiss: async () => {
-              try {
-                await api.cancelPayment({
-                  orderId: validation.orderId!,
-                  reason: 'Payment modal dismissed by buyer',
-                });
-              } catch (e) {
-                console.warn('Dismiss rollback error:', e);
-              }
-            },
-          },
-        };
-
-        const rzp = new Razorpay(options);
-        rzp.on('payment.failed', async (response: any) => {
-          try {
-            await api.cancelPayment({
-              orderId: validation.orderId!,
-              reason: response.error?.description || 'Payment failed or declined',
-            });
-          } catch (e) {
-            console.warn('Payment failed rollback error:', e);
-          }
-          setNotification({
-            type: 'error',
-            message: `Payment failed: ${response.error?.description || 'Declined'}. Transaction rolled back and subscription access cancelled.`,
-          });
-        });
-        rzp.open();
-      } else {
-        const res = await api.verifyPayment({
-          orderId: validation.orderId!,
-          razorpayPaymentId: 'mock_pay_' + Date.now(),
-        });
-        setNotification({ type: 'success', message: res.message });
-        fetchProducts();
-        setTimeout(() => onNavigateToLibrary(), 1500);
-      }
+      // Always show Pre-Payment Fake/Demo Warning dialog before payment proceeds
+      setPendingCheckout({
+        product,
+        orderId: validation.orderId,
+        razorpayOrderId: validation.razorpayOrderId,
+        razorpayKeyId: validation.razorpayKeyId,
+        amount: validation.amount,
+        isNegotiated: validation.isNegotiated,
+        isRealRazorpayOrder,
+      });
     } catch (err: any) {
       setNotification({ type: 'error', message: err.message || 'Checkout failed' });
     } finally {
@@ -323,6 +391,94 @@ export const MarketplaceView: React.FC<{ onNavigateToLibrary: () => void }> = ({
           }}
         />
       )}
+
+      {/* Pre-Payment Demo / Fake Payment Warning Dialog */}
+      <dialog
+        ref={paymentDialogRef}
+        aria-labelledby="demo-payment-warning-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          handleCancelPendingCheckout();
+        }}
+        className="w-full max-w-md border border-[#1F1E1D] dark:border-[#383633] bg-[#FAF8F5] dark:bg-[#1F1E1D] text-[#1F1E1D] dark:text-[#FAF9F5] p-0 shadow-2xl m-auto"
+      >
+        {pendingCheckout && (
+          <div className="font-sans">
+            {/* Dialog Header */}
+            <div className="border-b border-[#E5E0D8] dark:border-[#2D2C29] bg-[#F3EFE7] dark:bg-[#1A1918] px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-[#DA7756]" />
+                <span className="font-mono text-xs uppercase font-bold tracking-wider text-[#DA7756]">
+                  RAZORPAY DEMO // FAKE PAYMENT
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCancelPendingCheckout}
+                aria-label="Close payment warning"
+                className="text-[#78716C] hover:text-[#1F1E1D] dark:hover:text-[#FAF9F5] p-1 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Dialog Body */}
+            <div className="p-5 space-y-4">
+              <div className="border border-[#DA7756] bg-[#FDF2EE] dark:bg-[#DA7756]/15 p-3.5 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-[#DA7756] shrink-0 mt-0.5" />
+                <div className="text-xs leading-relaxed">
+                  <h1 id="demo-payment-warning-title" className="font-mono font-bold uppercase text-[#C86543] dark:text-[#E28365] mb-1">
+                    Notice: Fake / Demo Payment Only
+                  </h1>
+                  <p className="text-[#57534E] dark:text-[#C5C0B8]">
+                    This checkout runs in <strong>Razorpay Demo Mode</strong>. This is just a fake payment simulation — <strong>no real money will be charged</strong>. Do not enter real bank, UPI, or card credentials.
+                  </p>
+                </div>
+              </div>
+
+              <div className="border border-[#E5E0D8] dark:border-[#2D2C29] bg-white dark:bg-[#141413] p-4 space-y-2 text-xs font-mono">
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#78716C] dark:text-[#9E988F] uppercase">Asset:</span>
+                  <span className="font-semibold text-right truncate max-w-[230px]">
+                    {pendingCheckout.product.title}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#78716C] dark:text-[#9E988F] uppercase">Mode:</span>
+                  <span className="text-[#DA7756] font-semibold">
+                    {pendingCheckout.isRealRazorpayOrder ? 'Razorpay Test Sandbox' : 'Simulated Demo Checkout'}
+                  </span>
+                </div>
+                <div className="border-t border-[#E5E0D8] dark:border-[#2D2C29] pt-2 mt-2 flex justify-between items-center">
+                  <span className="text-[#78716C] dark:text-[#9E988F] uppercase">Demo Total:</span>
+                  <span className="text-base font-bold text-[#1F1E1D] dark:text-[#FAF9F5]">
+                    ₹{pendingCheckout.amount}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={handleCancelPendingCheckout}
+                  className="px-4 py-2.5 border border-[#E5E0D8] dark:border-[#2D2C29] bg-white dark:bg-[#141413] text-[#1F1E1D] dark:text-[#FAF9F5] hover:bg-[#F3EFE7] dark:hover:bg-[#262523] font-mono text-xs uppercase transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={confirmingPayment}
+                  onClick={executeConfirmedDemoPayment}
+                  className="px-5 py-2.5 bg-[#DA7756] hover:bg-[#C86543] text-white font-mono text-xs font-semibold uppercase border border-[#1F1E1D] transition"
+                >
+                  {confirmingPayment ? 'Processing...' : 'Proceed (Fake Payment)'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 };

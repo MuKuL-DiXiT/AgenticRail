@@ -21,7 +21,12 @@ if (smtpPass) {
  */
 export async function sendOtpEmail(toEmail, otpCode) {
     if (!transporter || !smtpPass) {
-        console.log(`ℹ️ [SMTP] SMTP_PASS not active or configured. OTP for ${toEmail}: ${otpCode}`);
+        if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
+            console.log(`ℹ️ [SMTP] SMTP_PASS not active or configured. OTP for ${toEmail}: ${otpCode}`);
+        }
+        else {
+            console.warn(`⚠️ [SMTP] SMTP_PASS not active or configured. Unable to email OTP to ${toEmail}.`);
+        }
         return false;
     }
     const sender = smtpUser ? `"BotBot Identity" <${smtpUser}>` : '"BotBot Identity" <no-reply@botbot.dev>';

@@ -1,14 +1,30 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma } from '../lib/prisma.js';
 import { generateToken } from '../middlewares/auth.middleware.js';
 import { sendOtpEmail } from '../services/email.service.js';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+function sanitizeUser(user) {
+    if (!user)
+        return null;
+    return {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        merchantProfile: user.merchantProfile ?? null,
+        buyerProfile: user.buyerProfile ?? null,
+        createdAt: user.createdAt,
+    };
+}
 /**
  * Step 1: Check whether an email is already registered.
  */
 export async function checkEmail(req, res) {
     try {
         const { email } = req.body;
-        if (!email || typeof email !== 'string') {
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
             return res.status(400).json({ error: 'Valid email is required.' });
         }
         const trimmed = email.trim().toLowerCase();
@@ -22,7 +38,7 @@ export async function checkEmail(req, res) {
         });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 /**
@@ -31,12 +47,12 @@ export async function checkEmail(req, res) {
 export async function sendOtp(req, res) {
     try {
         const { email } = req.body;
-        if (!email) {
-            return res.status(400).json({ error: 'Email is required.' });
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+            return res.status(400).json({ error: 'Valid email is required.' });
         }
         const trimmed = email.trim().toLowerCase();
-        // Generate random 6-digit code
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        // Generate cryptographically random 6-digit code
+        const code = crypto.randomInt(100000, 1000000).toString();
         const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
         // Delete existing OTPs for this email to avoid duplicates
         await prisma.otpVerification.deleteMany({
@@ -49,18 +65,19 @@ export async function sendOtp(req, res) {
                 expiresAt,
             },
         });
-        console.log(`\n🔑 [AUTH AGENT OTP DISPATCH] Verification code for ${trimmed}: ${code}\n`);
+        if (!IS_PRODUCTION) {
+            console.log(`\n🔑 [AUTH AGENT OTP DISPATCH] Verification code for ${trimmed}: ${code}\n`);
+        }
         // Dispatch real email via SMTP
         await sendOtpEmail(trimmed, code);
         return res.json({
             success: true,
             message: `A 6-digit verification code has been dispatched.`,
-            // Expose in response for interactive onboarding agent demo
-            devCode: code,
+            ...(!IS_PRODUCTION ? { devCode: code } : {}),
         });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 /**
@@ -69,7 +86,7 @@ export async function sendOtp(req, res) {
 export async function verifyOtp(req, res) {
     try {
         const { email, code } = req.body;
-        if (!email || !code) {
+        if (!email || typeof email !== 'string' || !code) {
             return res.status(400).json({ error: 'Email and verification code are required.' });
         }
         const trimmed = email.trim().toLowerCase();
@@ -89,7 +106,7 @@ export async function verifyOtp(req, res) {
         return res.json({ valid: true, message: 'Code verified successfully.' });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 /**
@@ -98,11 +115,14 @@ export async function verifyOtp(req, res) {
 export async function signup(req, res) {
     try {
         const { email, password, code, role, name, storeName, budgetMax } = req.body;
-        if (!email || !password || !code) {
-            return res.status(400).json({ error: 'Email, password, and verification code are required.' });
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim()) || !password || !code) {
+            return res.status(400).json({ error: 'Valid email, password, and verification code are required.' });
         }
-        if (password.length < 6) {
-            return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+        if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
+            return res.status(400).json({ error: 'Password must be between 6 and 128 characters long.' });
+        }
+        if (budgetMax !== undefined && budgetMax !== null && (!Number.isFinite(Number(budgetMax)) || Number(budgetMax) < 0)) {
+            return res.status(400).json({ error: 'Budget must be a valid non-negative number.' });
         }
         const trimmedEmail = email.trim().toLowerCase();
         // Verify OTP first
@@ -122,17 +142,19 @@ export async function signup(req, res) {
         if (existingUser) {
             return res.status(400).json({ error: 'An account with this email already exists. Please sign in.' });
         }
-        // Hash password using bcrypt
-        const hashedPassword = await bcrypt.hash(password, 10);
+        // Hash password using bcrypt (cost 12)
+        const hashedPassword = await bcrypt.hash(password, 12);
         const assignedRole = role === 'MERCHANT' ? 'MERCHANT' : 'BUYER';
+        const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : trimmedEmail.split('@')[0];
+        const cleanStoreName = typeof storeName === 'string' && storeName.trim() ? storeName.trim().slice(0, 120) : `${cleanName} Academy`;
         const user = await prisma.user.create({
             data: {
                 email: trimmedEmail,
-                name: name || trimmedEmail.split('@')[0],
+                name: cleanName,
                 password: hashedPassword,
                 role: assignedRole,
                 merchantProfile: assignedRole === 'MERCHANT'
-                    ? { create: { storeName: storeName || `${name || 'Creator'} Academy` } }
+                    ? { create: { storeName: cleanStoreName } }
                     : undefined,
                 buyerProfile: assignedRole === 'BUYER'
                     ? { create: { budgetMax: budgetMax ? Number(budgetMax) : null } }
@@ -154,18 +176,11 @@ export async function signup(req, res) {
         return res.json({
             success: true,
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                role: user.role,
-                merchantProfile: user.merchantProfile,
-                buyerProfile: user.buyerProfile,
-            },
+            user: sanitizeUser(user),
         });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 /**
@@ -174,7 +189,7 @@ export async function signup(req, res) {
 export async function login(req, res) {
     try {
         const { email, password } = req.body;
-        if (!email || !password) {
+        if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
             return res.status(400).json({ error: 'Email and password are required.' });
         }
         const trimmedEmail = email.trim().toLowerCase();
@@ -182,23 +197,12 @@ export async function login(req, res) {
             where: { email: trimmedEmail },
             include: { merchantProfile: true, buyerProfile: true },
         });
-        if (!user) {
-            return res.status(404).json({ error: 'No account found with this email. Please sign up.' });
+        if (!user || !user.password) {
+            return res.status(401).json({ error: 'Invalid email or password.' });
         }
-        // If account was created before password field was added, allow setting it or checking
-        if (user.password) {
-            const match = await bcrypt.compare(password, user.password);
-            if (!match) {
-                return res.status(401).json({ error: 'Incorrect password. Access denied.' });
-            }
-        }
-        else {
-            // Set password on first modern login
-            const hashedPassword = await bcrypt.hash(password, 10);
-            await prisma.user.update({
-                where: { id: user.id },
-                data: { password: hashedPassword },
-            });
+        const match = await bcrypt.compare(password, user.password);
+        if (!match) {
+            return res.status(401).json({ error: 'Invalid email or password.' });
         }
         const token = generateToken({
             id: user.id,
@@ -210,18 +214,11 @@ export async function login(req, res) {
         return res.json({
             success: true,
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                role: user.role,
-                merchantProfile: user.merchantProfile,
-                buyerProfile: user.buyerProfile,
-            },
+            user: sanitizeUser(user),
         });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 /**
@@ -236,10 +233,13 @@ export async function getCurrentUser(req, res) {
             where: { id: req.user.id },
             include: { merchantProfile: true, buyerProfile: true },
         });
-        return res.json({ user });
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        return res.json({ user: sanitizeUser(user) });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }
 export async function switchRole(req, res) {
@@ -260,7 +260,7 @@ export async function switchRole(req, res) {
                 data: {
                     userId: user.id,
                     storeName,
-                    bio: 'Creator of video courses and digital publications',
+                    bio: 'Creator of digital courses, books, and tools',
                 },
             });
             user = await prisma.user.update({
@@ -287,17 +287,10 @@ export async function switchRole(req, res) {
             success: true,
             message: `Switched to ${newRole} mode.`,
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                role: user.role,
-                merchantProfile: user.merchantProfile,
-                buyerProfile: user.buyerProfile,
-            },
+            user: sanitizeUser(user),
         });
     }
     catch (err) {
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: IS_PRODUCTION ? 'Internal server error' : err.message });
     }
 }

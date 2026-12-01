@@ -26,7 +26,11 @@ if (smtpPass) {
  */
 export async function sendOtpEmail(toEmail: string, otpCode: string): Promise<boolean> {
   if (!transporter || !smtpPass) {
-    console.log(`ℹ️ [SMTP] SMTP_PASS not active or configured. OTP for ${toEmail}: ${otpCode}`);
+    if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
+      console.log(`ℹ️ [SMTP] SMTP_PASS not active or configured. OTP for ${toEmail}: ${otpCode}`);
+    } else {
+      console.warn(`⚠️ [SMTP] SMTP_PASS not active or configured. Unable to email OTP to ${toEmail}.`);
+    }
     return false;
   }
 

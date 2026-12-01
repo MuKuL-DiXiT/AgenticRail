@@ -82,8 +82,14 @@ export class NegotiationEngine {
 
     // 2. Resolve Buyer Constraints (NEVER LEAKED)
     const buyerStrategy = (buyer.negotiationStrategy || 'BALANCED').toUpperCase(); // AGGRESSIVE | BALANCED | PRAGMATIC
-    const buyerTargetDiscount = params.buyerTargetDiscount ?? (buyer.targetDiscountPercent ? Number(buyer.targetDiscountPercent) : 15);
-    const buyerMaxBudget = params.buyerMaxBudget ?? (buyer.budgetMax ? Number(buyer.budgetMax) : basePrice);
+    const rawTargetDiscount = params.buyerTargetDiscount ?? (buyer.targetDiscountPercent ? Number(buyer.targetDiscountPercent) : 15);
+    const buyerTargetDiscount = Number.isFinite(rawTargetDiscount)
+      ? Math.min(50, Math.max(0, rawTargetDiscount))
+      : 15;
+    const rawMaxBudget = params.buyerMaxBudget ?? (buyer.budgetMax ? Number(buyer.budgetMax) : basePrice);
+    const buyerMaxBudget = Number.isFinite(rawMaxBudget) && rawMaxBudget >= 0
+      ? rawMaxBudget
+      : basePrice;
 
     // Concession step parameters
     // Creator concession step factor: FIRM = 0.3, BALANCED = 0.5, GENEROUS = 0.75

@@ -67,12 +67,24 @@ export async function processAgentChat(params: {
   conversationId?: string;
   message: string;
 }) {
-  const { user, message } = params;
+  const { user } = params;
+  const message = typeof params.message === 'string' ? params.message.trim() : '';
+  if (!message || message.length > 8000) {
+    throw new Error('Message must be between 1 and 8000 characters.');
+  }
   const isMerchant = user.role === 'MERCHANT';
 
-  // 1. Get or create conversation record
+  // 1. Get or create conversation record (strict ownership & role isolation)
   let conversationId = params.conversationId;
-  if (!conversationId) {
+  if (conversationId) {
+    const existingConv = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { id: true, userId: true, role: true },
+    });
+    if (!existingConv || existingConv.userId !== user.id || existingConv.role !== user.role) {
+      throw new Error('Conversation not found or unauthorized.');
+    }
+  } else {
     const conv = await prisma.conversation.create({
       data: {
         userId: user.id,

@@ -14,10 +14,21 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'botbot-dev-super-secret-key-2026';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.length >= 16) {
+    return secret;
+  }
+  if (IS_PRODUCTION) {
+    throw new Error('FATAL: JWT_SECRET environment variable must be configured in production (at least 16 chars).');
+  }
+  return 'botbot-dev-only-secret-change-before-prod';
+}
 
 export function generateToken(user: AuthenticatedUser): string {
-  return jwt.sign(user, JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign(user, getJwtSecret(), { expiresIn: '7d' });
 }
 
 export async function requireAuth(
@@ -27,51 +38,35 @@ export async function requireAuth(
 ) {
   try {
     const authHeader = req.headers.authorization;
-    let token: string | undefined;
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      token = authHeader.split(' ')[1];
-    }
-
-    // In dev / test mode, allow header-based mock switching if token is omitted
-    const mockUserId = req.headers['x-user-id'] as string;
-    if (!token && mockUserId) {
-      const user = await prisma.user.findUnique({
-        where: { id: mockUserId },
-        include: { merchantProfile: true, buyerProfile: true },
-      });
-
-      if (user) {
-        req.user = {
-          id: user.id,
-          email: user.email,
-          role: user.role as 'MERCHANT' | 'BUYER' | 'ADMIN',
-          merchantProfileId: user.merchantProfile?.id,
-          buyerProfileId: user.buyerProfile?.id,
-        };
-        return next();
-      }
-    }
+    const token =
+      authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : undefined;
 
     if (!token) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthenticatedUser;
+    const decoded = jwt.verify(token, getJwtSecret()) as AuthenticatedUser;
 
-    // Refresh profile IDs if missing in token
-    if (!decoded.merchantProfileId || !decoded.buyerProfileId) {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        include: { merchantProfile: true, buyerProfile: true },
-      });
-      if (dbUser) {
-        decoded.merchantProfileId = dbUser.merchantProfile?.id;
-        decoded.buyerProfileId = dbUser.buyerProfile?.id;
-      }
+    // Always verify user still exists in DB and sync current role & profile IDs
+    const dbUser = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      include: { merchantProfile: true, buyerProfile: true },
+    });
+
+    if (!dbUser) {
+      return res.status(401).json({ error: 'Account no longer exists' });
     }
 
-    req.user = decoded;
+    req.user = {
+      id: dbUser.id,
+      email: dbUser.email,
+      role: dbUser.role as 'MERCHANT' | 'BUYER' | 'ADMIN',
+      merchantProfileId: dbUser.merchantProfile?.id,
+      buyerProfileId: dbUser.buyerProfile?.id,
+    };
+
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid or expired authentication token' });

@@ -281,19 +281,24 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
                   </div>
                 </div>
 
-                <button
-                  onClick={() =>
-                    onProceedToCheckout(
-                      product.id,
-                      sessionResult.agreementToken!,
-                      sessionResult.finalAgreedPrice!
-                    )
-                  }
-                  className="bg-[#2B7A3D] hover:bg-[#236331] text-white font-mono font-medium text-xs uppercase px-6 py-3 border border-[#2B7A3D] transition flex items-center justify-center gap-2 shrink-0"
-                >
-                  <span>PROCEED TO PAYMENT (₹{sessionResult.finalAgreedPrice})</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  <button
+                    onClick={() =>
+                      onProceedToCheckout(
+                        product.id,
+                        sessionResult.agreementToken!,
+                        sessionResult.finalAgreedPrice!
+                      )
+                    }
+                    className="bg-[#2B7A3D] hover:bg-[#236331] text-white font-mono font-medium text-xs uppercase px-6 py-3 border border-[#2B7A3D] transition flex items-center justify-center gap-2"
+                  >
+                    <span>PROCEED TO DEMO PAYMENT (₹{sessionResult.finalAgreedPrice})</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <span className="font-mono text-[10px] text-[#8A8780]">
+                    Fake / demo payment only — no real money charged
+                  </span>
+                </div>
               </div>
             </div>
           )}

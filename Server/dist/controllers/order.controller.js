@@ -21,6 +21,7 @@ export async function verifyPayment(req, res) {
         }
         const result = await verifyAndFulfillOrder({
             orderId,
+            buyerUserId: req.user.id,
             razorpayPaymentId,
             razorpaySignature,
         });

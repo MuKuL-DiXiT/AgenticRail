@@ -77,6 +77,18 @@ export async function updateCreatorNegotiationPolicy(req, res) {
             return res.status(400).json({ error: 'Creator profile not found.' });
         }
         const { maxDiscountCap, negotiationStrategy, negotiationRules } = req.body;
+        if (maxDiscountCap !== undefined) {
+            const cap = Number(maxDiscountCap);
+            if (!Number.isFinite(cap) || cap < 0 || cap > 60) {
+                return res.status(400).json({ error: 'maxDiscountCap must be between 0 and 60%.' });
+            }
+        }
+        if (negotiationStrategy !== undefined) {
+            const strat = String(negotiationStrategy).toUpperCase();
+            if (!['FIRM', 'BALANCED', 'GENEROUS'].includes(strat)) {
+                return res.status(400).json({ error: 'negotiationStrategy must be FIRM, BALANCED, or GENEROUS.' });
+            }
+        }
         const updated = await prisma.merchantProfile.update({
             where: { id: merchantId },
             data: {
@@ -251,6 +263,30 @@ export async function updateBuyerNegotiationStrategy(req, res) {
         }
         const buyerId = buyer.id;
         const { budgetMax, dailySpendingLimit, targetDiscountPercent, negotiationStrategy } = req.body;
+        if (budgetMax !== undefined && budgetMax !== null && budgetMax !== '') {
+            const b = Number(budgetMax);
+            if (!Number.isFinite(b) || b < 0) {
+                return res.status(400).json({ error: 'budgetMax must be a valid non-negative number.' });
+            }
+        }
+        if (dailySpendingLimit !== undefined && dailySpendingLimit !== null && dailySpendingLimit !== '') {
+            const d = Number(dailySpendingLimit);
+            if (!Number.isFinite(d) || d < 0) {
+                return res.status(400).json({ error: 'dailySpendingLimit must be a valid non-negative number.' });
+            }
+        }
+        if (targetDiscountPercent !== undefined) {
+            const t = Number(targetDiscountPercent);
+            if (!Number.isFinite(t) || t < 0 || t > 50) {
+                return res.status(400).json({ error: 'targetDiscountPercent must be between 0 and 50%.' });
+            }
+        }
+        if (negotiationStrategy !== undefined) {
+            const strat = String(negotiationStrategy).toUpperCase();
+            if (!['AGGRESSIVE', 'BALANCED', 'PRAGMATIC'].includes(strat)) {
+                return res.status(400).json({ error: 'negotiationStrategy must be AGGRESSIVE, BALANCED, or PRAGMATIC.' });
+            }
+        }
         const updated = await prisma.buyerProfile.update({
             where: { id: buyerId },
             data: {

@@ -137,6 +137,15 @@ export async function executeMerchantTool(toolName, args, user) {
                     message: `Product updated successfully (Status: ${updated.isPublished ? 'Published' : 'Private Draft'}, Negotiable: ${updated.isNegotiable ? 'Yes' : 'No'}).`,
                 };
             }
+            if (args.basePrice !== undefined && (!Number.isFinite(Number(args.basePrice)) || Number(args.basePrice) < 0)) {
+                throw new Error('basePrice must be a non-negative number.');
+            }
+            if (args.maxDiscountCap !== undefined && (!Number.isFinite(Number(args.maxDiscountCap)) || Number(args.maxDiscountCap) < 0 || Number(args.maxDiscountCap) > 60)) {
+                throw new Error('maxDiscountCap must be between 0 and 60%.');
+            }
+            if (args.minFloorPrice !== undefined && (!Number.isFinite(Number(args.minFloorPrice)) || Number(args.minFloorPrice) < 0)) {
+                throw new Error('minFloorPrice must be a non-negative number.');
+            }
             // Create new product draft
             const created = await prisma.product.create({
                 data: {
@@ -160,15 +169,29 @@ export async function executeMerchantTool(toolName, args, user) {
             };
         }
         case 'createDiscountRule': {
-            if (args.percentage <= 0 || args.percentage > 100) {
+            const pct = Number(args.percentage);
+            if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
                 throw new Error('Discount percentage must be between 1 and 100.');
             }
             let validUntil;
-            if (args.durationDays) {
-                validUntil = new Date(Date.now() + args.durationDays * 24 * 60 * 60 * 1000);
+            if (args.durationDays !== undefined) {
+                const days = Number(args.durationDays);
+                if (!Number.isFinite(days) || days <= 0) {
+                    throw new Error('durationDays must be positive.');
+                }
+                validUntil = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
             }
-            if (args.scope === 'SINGLE_PRODUCT' && !args.productId) {
-                throw new Error('productId is required for SINGLE_PRODUCT discount.');
+            if (args.scope === 'SINGLE_PRODUCT') {
+                if (!args.productId) {
+                    throw new Error('productId is required for SINGLE_PRODUCT discount.');
+                }
+                const ownedProduct = await prisma.product.findFirst({
+                    where: { id: args.productId, merchantId },
+                    select: { id: true },
+                });
+                if (!ownedProduct) {
+                    throw new Error('Product not found or not owned by you.');
+                }
             }
             if (args.scope === 'GROUP_CATEGORY' && !args.category) {
                 throw new Error('category is required for GROUP_CATEGORY discount.');
@@ -177,9 +200,9 @@ export async function executeMerchantTool(toolName, args, user) {
                 data: {
                     merchantId,
                     title: args.title,
-                    percentage: args.percentage,
+                    percentage: pct,
                     scope: args.scope,
-                    productId: args.productId || null,
+                    productId: args.scope === 'SINGLE_PRODUCT' ? args.productId : null,
                     category: args.category || null,
                     validUntil: validUntil || null,
                     isActive: true,
@@ -188,17 +211,27 @@ export async function executeMerchantTool(toolName, args, user) {
             return {
                 success: true,
                 discount,
-                message: `Applied ${args.percentage}% discount (${args.title}) on scope: ${args.scope}.`,
+                message: `Applied ${pct}% discount (${args.title}) on scope: ${args.scope}.`,
             };
         }
         case 'configureNegotiationPolicy': {
             const data = {};
-            if (args.maxDiscountCap !== undefined)
-                data.maxDiscountCap = Number(args.maxDiscountCap);
-            if (args.negotiationStrategy !== undefined)
-                data.negotiationStrategy = String(args.negotiationStrategy).toUpperCase();
+            if (args.maxDiscountCap !== undefined) {
+                const cap = Number(args.maxDiscountCap);
+                if (!Number.isFinite(cap) || cap < 0 || cap > 60) {
+                    throw new Error('maxDiscountCap must be between 0 and 60%.');
+                }
+                data.maxDiscountCap = cap;
+            }
+            if (args.negotiationStrategy !== undefined) {
+                const strat = String(args.negotiationStrategy).toUpperCase();
+                if (!['FIRM', 'BALANCED', 'GENEROUS'].includes(strat)) {
+                    throw new Error('negotiationStrategy must be FIRM, BALANCED, or GENEROUS.');
+                }
+                data.negotiationStrategy = strat;
+            }
             if (args.customRulesNote)
-                data.policy = String(args.customRulesNote);
+                data.policy = String(args.customRulesNote).slice(0, 1000);
             const updated = await prisma.merchantProfile.update({
                 where: { id: merchantId },
                 data,

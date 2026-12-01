@@ -1,23 +1,49 @@
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import apiRouter from './routes/api.routes.js';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 const app = express();
 const PORT = process.env.PORT || 8000;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
-// Serve uploaded videos & files statically
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// Security response headers
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+// Explicit CORS configuration (same-origin + Vercel + local dev)
+const allowedOrigins = new Set(
+  [
+    process.env.CLIENT_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    'http://localhost:3000',
+    'http://localhost:5173',
+  ].filter(Boolean) as string[]
+);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || !IS_PRODUCTION || allowedOrigins.has(origin) || origin.endsWith('.vercel.app')) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: '2mb' }));
 
 // Health Check
 app.get('/health', (_req: Request, res: Response) => {
@@ -31,8 +57,21 @@ app.get('/health', (_req: Request, res: Response) => {
 // Main API Router
 app.use('/api', apiRouter);
 
-app.listen(PORT, () => {
-  console.log(`[BotBot Runtime] Server running on http://localhost:${PORT}`);
+// Global error handler (sanitized in production)
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err.status || 500;
+  if (!IS_PRODUCTION) {
+    console.error('[Server Error]', err);
+  }
+  return res.status(status).json({
+    error: IS_PRODUCTION && status >= 500 ? 'Internal server error' : err.message || 'Request failed',
+  });
 });
+
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`[BotBot Runtime] Server running on http://localhost:${PORT}`);
+  });
+}
 
 export default app;

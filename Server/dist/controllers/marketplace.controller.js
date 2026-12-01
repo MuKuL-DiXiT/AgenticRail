@@ -1,13 +1,20 @@
 import { prisma } from '../lib/prisma.js';
 import { calculateProductPrice } from '../services/discount.service.js';
+const VALID_PRODUCT_TYPES = new Set(['EBOOK', 'COURSE', 'TOOL', 'OTHER']);
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 export async function getMarketplaceProducts(req, res) {
     try {
         const { category, type, query, maxPrice, merchantId } = req.query;
         const where = { isPublished: true }; // STRICT: only published products
         if (merchantId)
             where.merchantId = String(merchantId);
-        if (type)
-            where.type = type;
+        if (type) {
+            const upperType = String(type).toUpperCase();
+            if (!VALID_PRODUCT_TYPES.has(upperType)) {
+                return res.status(400).json({ error: 'Invalid product type filter.' });
+            }
+            where.type = upperType;
+        }
         if (category)
             where.category = { contains: String(category), mode: 'insensitive' };
         if (query) {
@@ -145,22 +152,42 @@ export async function createMerchantProductDirect(req, res) {
             return res.status(403).json({ error: 'Creator profile required' });
         }
         const { title, description, basePrice, category, type, content, isPublished, isNegotiable, maxDiscountCap, minFloorPrice, } = req.body;
-        if (!title) {
+        if (!title || !String(title).trim()) {
             return res.status(400).json({ error: 'Title is required' });
+        }
+        const parsedBasePrice = basePrice !== undefined ? Number(basePrice) : 499;
+        if (!Number.isFinite(parsedBasePrice) || parsedBasePrice < 0) {
+            return res.status(400).json({ error: 'basePrice must be a non-negative number.' });
+        }
+        const parsedType = type ? String(type).toUpperCase() : 'EBOOK';
+        if (!VALID_PRODUCT_TYPES.has(parsedType)) {
+            return res.status(400).json({ error: 'Invalid product type.' });
+        }
+        const parsedMaxCap = maxDiscountCap !== undefined && maxDiscountCap !== null && maxDiscountCap !== ''
+            ? Number(maxDiscountCap)
+            : null;
+        if (parsedMaxCap !== null && (!Number.isFinite(parsedMaxCap) || parsedMaxCap < 0 || parsedMaxCap > 60)) {
+            return res.status(400).json({ error: 'maxDiscountCap must be between 0 and 60%.' });
+        }
+        const parsedMinFloor = minFloorPrice !== undefined && minFloorPrice !== null && minFloorPrice !== ''
+            ? Number(minFloorPrice)
+            : null;
+        if (parsedMinFloor !== null && (!Number.isFinite(parsedMinFloor) || parsedMinFloor < 0)) {
+            return res.status(400).json({ error: 'minFloorPrice must be a non-negative number.' });
         }
         const product = await prisma.product.create({
             data: {
                 merchantId,
-                title: String(title).trim(),
-                description: description ? String(description).trim() : 'Digital publication',
-                basePrice: basePrice !== undefined ? Number(basePrice) : 499,
-                category: category ? String(category).trim() : 'General',
-                type: type || 'EBOOK',
+                title: String(title).trim().slice(0, 200),
+                description: description ? String(description).trim().slice(0, 2000) : 'Digital publication',
+                basePrice: parsedBasePrice,
+                category: category ? String(category).trim().slice(0, 100) : 'General',
+                type: parsedType,
                 content: content || null,
                 isPublished: Boolean(isPublished),
                 isNegotiable: isNegotiable !== undefined ? Boolean(isNegotiable) : true,
-                maxDiscountCap: maxDiscountCap !== undefined && maxDiscountCap !== null ? Number(maxDiscountCap) : null,
-                minFloorPrice: minFloorPrice !== undefined && minFloorPrice !== null ? Number(minFloorPrice) : null,
+                maxDiscountCap: parsedMaxCap,
+                minFloorPrice: parsedMinFloor,
             },
         });
         const pricing = await calculateProductPrice(product.id, product.merchantId);
@@ -240,19 +267,37 @@ export async function updateMerchantProduct(req, res) {
         if (!existing) {
             return res.status(404).json({ error: 'Product not found or not owned by you.' });
         }
+        if (basePrice !== undefined && (!Number.isFinite(Number(basePrice)) || Number(basePrice) < 0)) {
+            return res.status(400).json({ error: 'basePrice must be a non-negative number.' });
+        }
+        if (type !== undefined && !VALID_PRODUCT_TYPES.has(String(type).toUpperCase())) {
+            return res.status(400).json({ error: 'Invalid product type.' });
+        }
+        if (maxDiscountCap !== undefined &&
+            maxDiscountCap !== null &&
+            maxDiscountCap !== '' &&
+            (!Number.isFinite(Number(maxDiscountCap)) || Number(maxDiscountCap) < 0 || Number(maxDiscountCap) > 60)) {
+            return res.status(400).json({ error: 'maxDiscountCap must be between 0 and 60%.' });
+        }
+        if (minFloorPrice !== undefined &&
+            minFloorPrice !== null &&
+            minFloorPrice !== '' &&
+            (!Number.isFinite(Number(minFloorPrice)) || Number(minFloorPrice) < 0)) {
+            return res.status(400).json({ error: 'minFloorPrice must be a non-negative number.' });
+        }
         const updated = await prisma.product.update({
             where: { id },
             data: {
-                ...(title !== undefined ? { title: String(title).trim() } : {}),
-                ...(description !== undefined ? { description: String(description).trim() } : {}),
+                ...(title !== undefined ? { title: String(title).trim().slice(0, 200) } : {}),
+                ...(description !== undefined ? { description: String(description).trim().slice(0, 2000) } : {}),
                 ...(basePrice !== undefined ? { basePrice: Number(basePrice) } : {}),
-                ...(category !== undefined ? { category: String(category).trim() } : {}),
-                ...(type !== undefined ? { type } : {}),
+                ...(category !== undefined ? { category: String(category).trim().slice(0, 100) } : {}),
+                ...(type !== undefined ? { type: String(type).toUpperCase() } : {}),
                 ...(content !== undefined ? { content } : {}),
                 ...(isPublished !== undefined ? { isPublished: Boolean(isPublished) } : {}),
                 ...(isNegotiable !== undefined ? { isNegotiable: Boolean(isNegotiable) } : {}),
-                ...(maxDiscountCap !== undefined ? { maxDiscountCap: maxDiscountCap === null ? null : Number(maxDiscountCap) } : {}),
-                ...(minFloorPrice !== undefined ? { minFloorPrice: minFloorPrice === null ? null : Number(minFloorPrice) } : {}),
+                ...(maxDiscountCap !== undefined ? { maxDiscountCap: maxDiscountCap === null || maxDiscountCap === '' ? null : Number(maxDiscountCap) } : {}),
+                ...(minFloorPrice !== undefined ? { minFloorPrice: minFloorPrice === null || minFloorPrice === '' ? null : Number(minFloorPrice) } : {}),
             },
         });
         const pricing = await calculateProductPrice(updated.id, updated.merchantId);

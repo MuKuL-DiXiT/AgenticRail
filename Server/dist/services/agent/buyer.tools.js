@@ -125,10 +125,18 @@ export async function executeBuyerTool(toolName, args, user) {
                 throw new Error('Buyer profile not found.');
             }
             const data = {};
-            if (args.maxBudget !== undefined)
-                data.budgetMax = Number(args.maxBudget);
-            if (args.dailySpendingLimit !== undefined)
-                data.dailySpendingLimit = Number(args.dailySpendingLimit);
+            if (args.maxBudget !== undefined) {
+                const val = Number(args.maxBudget);
+                if (!Number.isFinite(val) || val < 0)
+                    throw new Error('maxBudget must be a non-negative number.');
+                data.budgetMax = val;
+            }
+            if (args.dailySpendingLimit !== undefined) {
+                const val = Number(args.dailySpendingLimit);
+                if (!Number.isFinite(val) || val < 0)
+                    throw new Error('dailySpendingLimit must be a non-negative number.');
+                data.dailySpendingLimit = val;
+            }
             const updated = await prisma.buyerProfile.update({
                 where: { id: user.buyerProfileId },
                 data,
